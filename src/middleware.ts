@@ -34,6 +34,32 @@ function withAppSecurityHeaders(res: NextResponse, pathname: string): NextRespon
   return res;
 }
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** Server-to-server callers that never send a browser Origin (signature-verified instead). */
+const CSRF_EXEMPT_PATHS = ["/api/billing/webhook", "/api/billing/webhook-thin"];
+
+/**
+ * CSRF guard for state-changing API calls on the app host. SameSite=Lax does not help here:
+ * user sites on `*.tiny.garden` are *same-site* with the app. Browsers always send `Origin` on
+ * cross-origin POST/PUT/PATCH/DELETE, so require it (when present) to match the app host.
+ * Non-browser clients (CLI with a bearer token, curl) send neither header and are allowed.
+ */
+function isCrossOriginMutation(req: NextRequest, host: string): boolean {
+  if (SAFE_METHODS.has(req.method)) return false;
+  if (!req.nextUrl.pathname.startsWith("/api/")) return false;
+  if (CSRF_EXEMPT_PATHS.includes(req.nextUrl.pathname)) return false;
+  const origin = req.headers.get("origin");
+  if (origin) {
+    try {
+      return new URL(origin).host.toLowerCase() !== host;
+    } catch {
+      return true;
+    }
+  }
+  const fetchSite = req.headers.get("sec-fetch-site");
+  return fetchSite !== null && fetchSite !== "same-origin" && fetchSite !== "none";
+}
+
 export function middleware(req: NextRequest) {
   const hostname = requestHostname(req.headers);
   const siteDomain = configuredSiteDomain();
@@ -64,6 +90,14 @@ export function middleware(req: NextRequest) {
   // Check if this is the main app domain
   const isAppDomain = isAppHostname(hostname, siteDomain);
 
+  // One canonical app host: the session cookie is host-only, so www must not be a second app.
+  if (hostname === `www.${siteDomain}`) {
+    const url = req.nextUrl.clone();
+    url.host = siteDomain;
+    url.port = "";
+    return NextResponse.redirect(url, 308);
+  }
+
   // If not the app domain and not a subdomain, treat as custom domain
   if (!isAppDomain) {
     const requestHeaders = new Headers(req.headers);
@@ -71,6 +105,17 @@ export function middleware(req: NextRequest) {
     return NextResponse.rewrite(
       new URL(`/api/serve/_custom/${hostname}${req.nextUrl.pathname}`, req.url),
       { request: { headers: requestHeaders } }
+    );
+  }
+
+  const requestHost = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "")
+    .split(",")[0]
+    .trim()
+    .toLowerCase();
+  if (isCrossOriginMutation(req, requestHost)) {
+    return withAppSecurityHeaders(
+      NextResponse.json({ error: "Cross-origin request blocked" }, { status: 403 }),
+      pathname
     );
   }
 

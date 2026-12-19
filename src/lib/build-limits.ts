@@ -92,3 +92,39 @@ export async function canRequestBuild(
   return { allowed: true };
 }
 
+
+/**
+ * Look up the user's plan, apply `canRequestBuild`, and log the BuildRequest either way.
+ * Use for every user-triggered build path (create, channel change, manual rebuild) so the
+ * daily quota can't be bypassed by re-creating or re-pointing sites.
+ */
+export async function guardAndRecordBuild(input: {
+  siteId: string;
+  userId: string;
+  trigger: string;
+}): Promise<BuildGuardResult> {
+  const user = await prisma.user.findUnique({
+    where: { id: input.userId },
+    select: { isAdmin: true, isFriend: true, subscription: { select: { plan: true } } },
+  });
+  const guard = await canRequestBuild({
+    siteId: input.siteId,
+    userId: input.userId,
+    plan: user?.subscription?.plan || "free",
+    bypassLimits: Boolean(user?.isAdmin || user?.isFriend),
+  });
+  await prisma.buildRequest.create({
+    data: {
+      siteId: input.siteId,
+      userId: input.userId,
+      trigger: input.trigger,
+      status: guard.allowed
+        ? "accepted"
+        : guard.code === "build_cooldown"
+          ? "rejected_cooldown"
+          : "rejected_quota",
+      reason: guard.allowed ? null : guard.message.slice(0, 500),
+    },
+  });
+  return guard;
+}

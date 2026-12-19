@@ -28,7 +28,8 @@ export async function POST(req: NextRequest) {
   const limitInput = {
     userId: auth.userId,
     plan: user.subscription?.plan || "free",
-    isAdmin: user.isAdmin,
+    // Admin bypass needs a browser session; personal API tokens never carry admin rights.
+    isAdmin: user.isAdmin && auth.method === "session",
     isFriend: user.isFriend,
   };
 
@@ -130,7 +131,7 @@ export async function GET(req: NextRequest) {
   const usage = await getAiThemeUsage({
     userId: auth.userId,
     plan: user.subscription?.plan || "free",
-    isAdmin: user.isAdmin,
+    isAdmin: user.isAdmin && auth.method === "session",
     isFriend: user.isFriend,
   });
   return NextResponse.json({
