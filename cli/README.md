@@ -1,6 +1,7 @@
 # tiny.garden CLI (`tg`)
 
-Customer CLI for creating and managing tiny.garden sites from terminal.
+Customer CLI for creating and managing tiny.garden sites from terminal — and for
+building channels into static sites locally with `tg export` (the self-hosted tier).
 
 ## Install
 
@@ -18,6 +19,43 @@ npm --prefix cli install
 npm --prefix cli run build
 node cli/dist/index.js --help
 ```
+
+## Self-hosted: `tg export`
+
+Build any Are.na channel into a self-contained static site on your own machine.
+No tiny.garden account, no server, no database — just an Are.na personal access
+token. This is the free self-hosted tier: unlimited sites, hosted wherever you like.
+
+1. Create a personal access token at [dev.are.na](https://dev.are.na) (no OAuth
+   application needed — the token under "Your applications" works).
+2. Export a channel:
+
+```bash
+export ARENA_TOKEN=your-token   # or pass --token
+tg export --channel my-channel --template blog --out ./my-site
+```
+
+3. Deploy the folder anywhere: Netlify drop, GitHub Pages, Cloudflare Pages,
+   `python -m http.server`, or your own nginx.
+
+Options:
+
+```
+--template <slug>       Template (default: blog). Any template shipped with the CLI.
+--out <dir>             Output directory (default: ./<channel-slug>)
+--assets download       Download images/files into out/assets/ and rewrite URLs
+                        so the export is durable (default).
+--assets hotlink        Keep Are.na CDN URLs instead of downloading.
+--bg/--text/--accent/--border <hex>   Theme colors.
+--heading/--body <font> Theme fonts (same slugs as the dashboard).
+--url <site-url>        Canonical URL exposed to templates as site.url (optional).
+--no-attribution        Omit the "made with tiny.garden" footer.
+--templates-dir <path>  Use a custom templates directory (or TG_TEMPLATES_DIR).
+```
+
+A `styles.css` text block in the channel is applied as custom CSS, exactly like
+hosted builds. Rebuild any time by re-running the same command; pair it with
+cron or a GitHub Action for automatic rebuilds.
 
 ## Auth
 

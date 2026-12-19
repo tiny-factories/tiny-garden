@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Design Research Archive</title>
+  <style>body.dir-body {
+  margin: 0;
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  background: var(--color-bg, #fafafa);
+  color: var(--color-text, #161616);
+}
+
+.dir-wrap {
+  max-width: 52rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 4rem;
+}
+
+.dir-head {
+  margin-bottom: 1.5rem;
+}
+
+.dir-title {
+  margin: 0;
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.dir-desc {
+  margin: 0.5rem 0 0;
+  color: color-mix(in srgb, var(--color-text, #161616) 55%, transparent);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.dir-tools {
+  margin-top: 1.5rem;
+  margin-bottom: 0;
+  padding: 0.35rem 0;
+  width: 100%;
+  box-sizing: border-box;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.dir-tools__inner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  align-items: flex-end;
+  width: 100%;
+}
+
+.dir-field-label {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: color-mix(in srgb, var(--color-text, #161616) 50%, transparent);
+  margin-bottom: 0.4rem;
+}
+
+.dir-search-label {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.dir-search {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid var(--color-border, #d7d7d7);
+  border-radius: 8px;
+  background: #fff;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.95rem;
+  color: inherit;
+}
+
+.dir-search::placeholder {
+  color: color-mix(in srgb, var(--color-text, #161616) 45%, transparent);
+}
+
+.dir-sort {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.dir-sort__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.dir-sort__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  padding: 0;
+  border: 1px solid var(--color-border, #d7d7d7);
+  border-radius: 8px;
+  background: #fff;
+  color: color-mix(in srgb, var(--color-text, #161616) 85%, transparent);
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.dir-sort__btn:hover {
+  background: color-mix(in srgb, var(--color-text, #161616) 6%, transparent);
+  color: var(--color-text, #161616);
+}
+
+.dir-sort__btn:focus-visible {
+  outline: 2px solid var(--color-accent, #2563eb);
+  outline-offset: 2px;
+}
+
+.dir-sort__btn--active {
+  background: color-mix(in srgb, var(--color-text, #161616) 10%, transparent);
+  border-color: color-mix(in srgb, var(--color-text, #161616) 28%, transparent);
+  color: var(--color-text, #161616);
+}
+
+.dir-sort__icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex-shrink: 0;
+}
+
+.dir-main {
+  margin-top: 1.25rem;
+}
+
+.dir-empty {
+  margin: 2rem 0;
+  color: color-mix(in srgb, var(--color-text, #161616) 55%, transparent);
+  font-size: 0.95rem;
+}
+
+.dir-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.dir-row {
+  border-bottom: 1px solid var(--color-border, #e8e8e8);
+}
+
+.dir-row:last-child {
+  border-bottom: none;
+}
+
+.dir-row--hidden {
+  display: none;
+}
+
+.dir-row__link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 0;
+  text-decoration: none;
+  color: inherit;
+  outline: none;
+}
+
+.dir-row__main {
+  flex: 1;
+  min-width: 0;
+}
+
+.dir-row__label {
+  font-size: 0.98rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.dir-float-preview {
+  position: fixed;
+  z-index: 10000;
+  width: min(28rem, 92vw);
+  aspect-ratio: 16 / 10;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow:
+    0 16px 48px rgba(0, 0, 0, 0.2),
+    0 0 0 1px color-mix(in srgb, var(--color-text, #161616) 12%, transparent);
+  background: color-mix(in srgb, var(--color-bg, #fafafa) 92%, #fff);
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.1s ease, visibility 0.1s ease;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dir-float-preview[data-mode="text"] {
+  width: min(30rem, 94vw);
+  aspect-ratio: auto;
+  min-height: 11rem;
+  max-height: min(30rem, 72vh);
+}
+
+.dir-float-preview[data-mode="pdf"] {
+  width: min(34rem, 96vw);
+  aspect-ratio: 16 / 11;
+  min-height: 15rem;
+}
+
+.dir-float-preview--visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.dir-float-preview__img {
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  flex: 1;
+  min-height: 0;
+}
+
+.dir-float-preview[data-mode="image"] .dir-float-preview__img {
+  display: block;
+}
+
+.dir-float-preview__text-wrap {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  padding: 0.9rem 1.05rem;
+  overflow: auto;
+  text-align: left;
+  -webkit-overflow-scrolling: touch;
+}
+
+.dir-float-preview__text {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  font-weight: 400;
+  color: color-mix(in srgb, var(--color-text, #161616) 88%, transparent);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dir-float-preview__pdf {
+  display: none;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: #fff;
+}
+
+.dir-float-preview[data-mode="pdf"] .dir-float-preview__pdf {
+  display: block;
+}
+
+.dir-float-preview__fallback {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  min-height: 8rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: color-mix(in srgb, var(--color-text, #161616) 42%, transparent);
+}
+
+.dir-float-preview[data-mode="none"] .dir-float-preview__fallback {
+  display: flex;
+}
+
+.dir-row__arrow {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  line-height: 1;
+  color: color-mix(in srgb, var(--color-text, #161616) 45%, transparent);
+}
+
+.dir-row__arrow-char {
+  display: inline-block;
+}
+
+.dir-row__arrow-svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  flex-shrink: 0;
+}
+
+.dir-row__arrow-svg--external {
+  opacity: 0.92;
+}
+
+.dir-row__link:hover .dir-row__label,
+.dir-row__link:focus-visible .dir-row__label {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.dir-row__link:focus-visible {
+  outline: 2px solid var(--color-accent, #2563eb);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ——— Child page (block-{id}.html) ——— */
+.dir-body--child .dir-wrap {
+  padding-bottom: 3rem;
+}
+
+.dir-child-nav {
+  margin-bottom: 1.25rem;
+}
+
+.dir-child-back {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--color-text, #161616) 65%, transparent);
+  text-decoration: none;
+}
+
+.dir-child-back:hover {
+  text-decoration: underline;
+}
+
+.dir-child-title {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.25rem, 2.2vw, 1.5rem);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.dir-child-lead {
+  margin: 0 0 1rem;
+  color: color-mix(in srgb, var(--color-text, #161616) 58%, transparent);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+.dir-child-body {
+  font-size: 0.98rem;
+  line-height: 1.6;
+}
+
+.dir-child-body :first-child {
+  margin-top: 0;
+}
+
+.dir-child-figure {
+  margin: 0 0 1rem;
+}
+
+.dir-child-figure img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+
+.dir-child-embed {
+  margin: 0 0 1rem;
+}
+
+.dir-child-embed iframe,
+.dir-child-embed video {
+  width: 100%;
+  min-height: 12rem;
+  border: 0;
+  border-radius: 8px;
+  background: #000;
+}
+
+.dir-child-embed--pdf iframe {
+  min-height: min(70vh, 36rem);
+  background: #fff;
+}
+
+.dir-child-outbound {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.dir-child-outbound:hover .dir-child-title {
+  text-decoration: underline;
+}
+
+.dir-child-actions {
+  margin: 1rem 0 0;
+}
+
+.dir-child-download {
+  font-weight: 500;
+}
+
+.dir-child-arena {
+  margin: 2rem 0 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--color-border, #e8e8e8);
+  font-size: 0.85rem;
+}
+
+.dir-child-arena-link {
+  color: color-mix(in srgb, var(--color-text, #161616) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dir-float-preview {
+    transition: none;
+  }
+}
+</style>
+  <style></style>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%221.5%205%2012%2012%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20x%3D%227%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(180%2C73%25%2C77%25)%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(180%2C73%25%2C42%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(180%2C73%25%2C57%25)%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(180%2C73%25%2C42%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%228%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%229%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2210%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2211%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2212%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%2213%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C55%25%2C40%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2213%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2214%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2215%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3C%2Fsvg%3E">
+<style>:root { --color-bg: #fffdf5; --color-text: #222222; --color-accent: #2f6f4f; --color-border: #e0ddd0; }
+body { background-color: #fffdf5; color: #222222; }
+a { color: #2f6f4f; }
+</style>
+</head>
+<body class="dir-body">
+  <div class="dir-wrap">
+    <header class="dir-head">
+      <h1 class="dir-title">Design Research Archive</h1>
+      <p class="dir-desc">A collection of references, notes, and visual material exploring the intersection of design, technology, and culture.</p>
+
+      <div class="dir-tools">
+        <div class="dir-tools__inner">
+          <label class="dir-search-label" for="dir-search">
+            <span class="dir-field-label">Search</span>
+            <input type="search" id="dir-search" class="dir-search" placeholder="Search items…" autocomplete="off" enterkeyhint="search">
+          </label>
+          <div class="dir-sort" role="toolbar" aria-label="Sort list">
+            <span class="dir-field-label">Sort</span>
+            <div class="dir-sort__buttons" role="group">
+              <button type="button" class="dir-sort__btn dir-sort__btn--active" data-sort="alpha-asc" aria-label="Sort A to Z" title="A–Z" aria-pressed="true">
+                <svg class="dir-sort__icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M20 8h-5"/><path d="M15 10V6.5a2.5 2.5 0 0 1 5 0V10"/><path d="M15 14h5l-5 6h5"/></svg>
+              </button>
+              <button type="button" class="dir-sort__btn" data-sort="alpha-desc" aria-label="Sort Z to A" title="Z–A" aria-pressed="false">
+                <svg class="dir-sort__icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 16 4 4 4-4"/><path d="M7 4v16"/><path d="M15 4h5l-5 6h5"/><path d="M15 20v-3.5a2.5 2.5 0 0 1 5 0V20"/><path d="M20 18h-5"/></svg>
+              </button>
+              <button type="button" class="dir-sort__btn" data-sort="date-desc" aria-label="Sort by date, newest first" title="Newest first" aria-pressed="false">
+                <svg class="dir-sort__icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 18 4 4 4-4"/><path d="M16 2v4"/><path d="M18 14v8"/><path d="M21 11.354V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7.343"/><path d="M3 10h18"/><path d="M8 2v4"/></svg>
+              </button>
+              <button type="button" class="dir-sort__btn" data-sort="date-asc" aria-label="Sort by date, oldest first" title="Oldest first" aria-pressed="false">
+                <svg class="dir-sort__icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 18 4-4 4 4"/><path d="M16 2v4"/><path d="M18 22v-8"/><path d="M21 11.343V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9"/><path d="M3 10h18"/><path d="M8 2v4"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="dir-main" id="dir-main">
+      <ul class="dir-list" role="list">
+        <li class="dir-row dir-row--image" id="block-7" data-sort-label="Archigram, Instant City" data-search="Archigram, Instant City" data-created-at="2024-06-21T12:00:00.000Z" data-preview-variant="image" data-preview-url="https://picsum.photos/seed/arena5/600/600" data-preview-text="" data-preview-kind="Image">
+          <a class="dir-row__link" href="block-7.html">
+            <span class="dir-row__main">
+              <span class="dir-row__label">Archigram, Instant City</span>
+            </span>
+            <span class="dir-row__arrow" aria-hidden="true">
+              <span class="dir-row__arrow-char">→</span>
+            </span>
+          </a>
+        </li>
+        <li class="dir-row dir-row--image" id="block-3" data-sort-label="Diagram, Cedric Price — Fun Palace" data-search="Diagram, Cedric Price — Fun Palace" data-created-at="2024-06-17T11:00:00.000Z" data-preview-variant="image" data-preview-url="https://picsum.photos/seed/arena2/800/600" data-preview-text="" data-preview-kind="Image">
+          <a class="dir-row__link" href="block-3.html">
+            <span class="dir-row__main">
+              <span class="dir-row__label">Diagram, Cedric Price — Fun Palace</span>
+            </span>
+            <span class="dir-row__arrow" aria-hidden="true">
+              <span class="dir-row__arrow-char">→</span>
+            </span>
+          </a>
+        </li>
+        <li class="dir-row dir-row--image" id="block-5" data-sort-label="Image" data-search="" data-created-at="2024-06-19T08:00:00.000Z" data-preview-variant="image" data-preview-url="https://picsum.photos/seed/arena4/600/800" data-preview-text="" data-preview-kind="Image">
+          <a class="dir-row__link" href="block-5.html">
+            <span class="dir-row__main">
+              <span class="dir-row__label">Image</span>
+            </span>
+            <span class="dir-row__arrow" aria-hidden="true">
+              <span class="dir-row__arrow-char">→</span>
+            </span>
+          </a>
+        </li>
+        <li class="dir-row dir-row--text" id="block-6" data-sort-label="Note on interfaces" data-search="Note on interfaces On Interfaces An interface is not a surface. It is a relationship between two systems, mediated by a shared boundary. The best interfaces disappear — they become the activity itself." data-created-at="2024-06-20T10:00:00.000Z" data-preview-variant="text" data-preview-url="" data-preview-text="On Interfaces An interface is not a surface. It is a relationship between two systems, mediated by a shared boundary. The best interfaces disappear — they become the activity itself." data-preview-kind="Text">
+          <a class="dir-row__link" href="block-6.html">
+            <span class="dir-row__main">
+              <span class="dir-row__label">Note on interfaces</span>
+            </span>
+            <span class="dir-row__arrow" aria-hidden="true">
+              <span class="dir-row__arrow-char">→</span>
+            </span>
+          </a>
+        </li>
+        <li class="dir-row dir-row--attachment" id="block-8" data-sort-label="reading-list.pdf" data-search="reading-list.pdf reading-list.pdf PDF PDF" data-created-at="2024-06-22T15:00:00.000Z" data-preview-variant="pdf" data-preview-url="#" data-preview-text="" data-preview-kind="PDF">
+          <a class="dir-row__link" href="block-8.html">
+            <span class="dir-row__main">
+              <span class="dir-row__label">reading-list.pdf</span>
+            </span>
+            <span class="dir-row__arrow" aria-hidden="true">
+              <span class="dir-row__arrow-char">→</span>
+            </span>
+          </a>
+        </li>
+        <li class="dir-row dir-row--image" id="block-1" data-sort-label="Superstudio, The Continuous Monument" data-search="Superstudio, The Continuous Monument" data-created-at="2024-06-15T10:01:00.000Z" data-preview-variant="image" data-preview-url="https://picsum.photos/seed/arena1/1200/450" data-preview-text="" data-preview-kind="Image">
+          <a class="dir-row__link" href="block-1.html">
+            <span class="dir-row__main">
+              <span class="dir-row__label">Superstudio, The Continuous Monument</span>
+            </span>
+            <span class="dir-row__arrow" aria-hidden="true">
+              <span class="dir-row__arrow-char">→</span>
+            </span>
+          </a>
+        </li>
+        <li class="dir-row dir-row--text" id="block-2" data-sort-label="The most interesting design work happens at the boundaries between disciplines. When we stop treating design as a servic" data-search="The most interesting design work happens at the boundaries between disciplines. When we stop treating design as a service profession and start treating it as a way of thinking, new possibilities emerge. See also: Christopher Alexander , A Pattern Language" data-created-at="2024-06-16T09:00:00.000Z" data-preview-variant="text" data-preview-url="" data-preview-text="The most interesting design work happens at the boundaries between disciplines. When we stop treating design as a service profession and start treating it as a way of thinking, new possibilities emerge. See also: Christopher Alexander , A Pattern Language" data-preview-kind="Text">
+          <a class="dir-row__link" href="block-2.html">
+            <span class="dir-row__main">
+              <span class="dir-row__label">The most interesting design work happens at the boundaries between disciplines. When we stop treating design as a servic</span>
+            </span>
+            <span class="dir-row__arrow" aria-hidden="true">
+              <span class="dir-row__arrow-char">→</span>
+            </span>
+          </a>
+        </li>
+        <li class="dir-row dir-row--link" id="block-4" data-sort-label="The Web as a City — Robin Sloan" data-search="The Web as a City — Robin Sloan An essay on the web as urban space, with neighborhoods, parks, and infrastructure. The Web as a City — Robin Sloan An essay on the web as urban space, with neighborhoods, parks, and infrastructure. https://example.com/web-as-city" data-created-at="2024-06-18T14:00:00.000Z" data-preview-variant="image" data-preview-url="https://picsum.photos/seed/arena3/400/300" data-preview-text="" data-preview-kind="Link">
+          <a class="dir-row__link" href="https://example.com/web-as-city" target="_blank" rel="noopener noreferrer">
+            <span class="dir-row__main">
+              <span class="dir-row__label">The Web as a City — Robin Sloan</span>
+            </span>
+            <span class="dir-row__arrow" aria-hidden="true">
+              <svg class="dir-row__arrow-svg dir-row__arrow-svg--external" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg>
+            </span>
+          </a>
+        </li>
+      </ul>
+    </main>
+  </div>
+  <div id="dir-float-preview" class="dir-float-preview" hidden aria-hidden="true" data-mode="">
+    <img class="dir-float-preview__img" alt="" decoding="async" />
+    <div class="dir-float-preview__text-wrap">
+      <p class="dir-float-preview__text"></p>
+    </div>
+    <iframe class="dir-float-preview__pdf" title="PDF preview"></iframe>
+    <span class="dir-float-preview__fallback"></span>
+  </div>
+  <script>
+(function () {
+  var main = document.getElementById("dir-main");
+  if (!main) return;
+  var input = document.getElementById("dir-search");
+  var sortButtons = document.querySelector(".dir-sort__buttons");
+  /** Original row nodes in server A–Z order (same references; we only reorder with appendChild). */
+  var initialRows = [];
+  var listEl = main.querySelector(".dir-list");
+  if (listEl) {
+    initialRows = Array.from(listEl.querySelectorAll(".dir-row"));
+  }
+
+  function getList() {
+    return main.querySelector(".dir-list");
+  }
+
+  function currentRows() {
+    var ul = getList();
+    return ul ? Array.from(ul.querySelectorAll(".dir-row")) : [];
+  }
+
+  function applyFilter() {
+    var q = (input && input.value || "").trim().toLowerCase();
+    var rows = main.querySelectorAll(".dir-row");
+    var any = false;
+    rows.forEach(function (row) {
+      var hay = (row.getAttribute("data-search") || "").toLowerCase();
+      var show = !q || hay.indexOf(q) !== -1;
+      row.classList.toggle("dir-row--hidden", !show);
+      if (show) any = true;
+    });
+    main.classList.toggle("dir-main--filter-empty", q.length > 0 && !any);
+  }
+
+  function rowBlockId(row) {
+    var id = row.id || "";
+    var m = id.match(/^block-(\d+)/);
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
+  function setActiveSort(mode) {
+    var btns = document.querySelectorAll(".dir-sort__btn");
+    btns.forEach(function (b) {
+      var m = b.getAttribute("data-sort");
+      var on = m === mode;
+      b.classList.toggle("dir-sort__btn--active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function renderAlpha() {
+    var ul = getList();
+    if (!ul || !initialRows.length) return;
+    initialRows.forEach(function (row) {
+      ul.appendChild(row);
+    });
+    ul.removeAttribute("aria-label");
+    setActiveSort("alpha-asc");
+    applyFilter();
+  }
+
+  function renderAlphaDesc() {
+    var ul = getList();
+    var nodes = currentRows();
+    if (!ul || !nodes.length) return;
+    nodes.sort(function (a, b) {
+      var la = (a.getAttribute("data-sort-label") || "").toLowerCase();
+      var lb = (b.getAttribute("data-sort-label") || "").toLowerCase();
+      var c = lb.localeCompare(la, undefined, { sensitivity: "base" });
+      if (c !== 0) return c;
+      return rowBlockId(b) - rowBlockId(a);
+    });
+    nodes.forEach(function (row) {
+      ul.appendChild(row);
+    });
+    ul.setAttribute("aria-label", "Z to A");
+    setActiveSort("alpha-desc");
+    applyFilter();
+  }
+
+  function renderByDate(newestFirst) {
+    var ul = getList();
+    var nodes = currentRows();
+    if (!ul || !nodes.length) return;
+    nodes.sort(function (a, b) {
+      var ta = new Date(a.getAttribute("data-created-at") || 0).getTime();
+      var tb = new Date(b.getAttribute("data-created-at") || 0).getTime();
+      if (newestFirst) return tb - ta;
+      return ta - tb;
+    });
+    nodes.forEach(function (row) {
+      ul.appendChild(row);
+    });
+    ul.setAttribute("aria-label", newestFirst ? "Newest first" : "Oldest first");
+    setActiveSort(newestFirst ? "date-desc" : "date-asc");
+    applyFilter();
+  }
+
+  if (input) input.addEventListener("input", applyFilter);
+
+  if (sortButtons) {
+    sortButtons.addEventListener("click", function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest(".dir-sort__btn") : null;
+      if (!btn || !sortButtons.contains(btn)) return;
+      var v = btn.getAttribute("data-sort");
+      if (v === "alpha-asc") renderAlpha();
+      else if (v === "alpha-desc") renderAlphaDesc();
+      else if (v === "date-desc") renderByDate(true);
+      else if (v === "date-asc") renderByDate(false);
+    });
+  }
+
+  var floatEl = document.getElementById("dir-float-preview");
+  var floatImg = floatEl && floatEl.querySelector(".dir-float-preview__img");
+  var floatTextWrap = floatEl && floatEl.querySelector(".dir-float-preview__text-wrap");
+  var floatText = floatEl && floatEl.querySelector(".dir-float-preview__text");
+  var floatPdf = floatEl && floatEl.querySelector(".dir-float-preview__pdf");
+  var floatFb = floatEl && floatEl.querySelector(".dir-float-preview__fallback");
+  var floatRaf = null;
+  var floatActiveRow = null;
+
+  function hideFloatPreview() {
+    floatActiveRow = null;
+    if (!floatEl) return;
+    floatEl.classList.remove("dir-float-preview--visible");
+    floatEl.hidden = true;
+    floatEl.setAttribute("aria-hidden", "true");
+    floatEl.setAttribute("data-mode", "");
+    if (floatImg) {
+      floatImg.onerror = null;
+      floatImg.removeAttribute("src");
+      floatImg.style.display = "none";
+    }
+    if (floatPdf) {
+      floatPdf.removeAttribute("src");
+      floatPdf.style.display = "none";
+    }
+    if (floatText) floatText.textContent = "";
+    if (floatTextWrap) floatTextWrap.style.display = "none";
+    if (floatFb) {
+      floatFb.style.display = "none";
+      floatFb.textContent = "";
+    }
+  }
+
+  function positionFloatPreview(clientX, clientY) {
+    if (!floatEl) return;
+    var gap = 14;
+    var w = floatEl.offsetWidth || 320;
+    var h = floatEl.offsetHeight || 200;
+    var x = clientX + gap;
+    var y = clientY + gap;
+    if (x + w > window.innerWidth - 10) x = clientX - w - gap;
+    if (y + h > window.innerHeight - 10) y = clientY - h - gap;
+    if (x < 10) x = 10;
+    if (y < 10) y = 10;
+    floatEl.style.left = x + "px";
+    floatEl.style.top = y + "px";
+  }
+
+  function applyRowToFloat(row) {
+    if (!floatEl || !floatImg || !floatFb) return;
+    var variant = (row.getAttribute("data-preview-variant") || "none").trim();
+    var url = (row.getAttribute("data-preview-url") || "").trim();
+    var text = row.getAttribute("data-preview-text") || "";
+    var kind = (row.getAttribute("data-preview-kind") || "").trim();
+
+    floatImg.onerror = null;
+    floatImg.style.display = "none";
+    floatImg.removeAttribute("src");
+    if (floatPdf) floatPdf.style.display = "none";
+    if (floatPdf) floatPdf.removeAttribute("src");
+    if (floatTextWrap) floatTextWrap.style.display = "none";
+    if (floatText) floatText.textContent = "";
+    floatFb.style.display = "none";
+    floatFb.textContent = "";
+
+    if (variant === "text" && text && floatText && floatTextWrap) {
+      floatEl.setAttribute("data-mode", "text");
+      floatText.textContent = text;
+      floatTextWrap.style.display = "block";
+      return;
+    }
+    if (variant === "pdf" && url && floatPdf) {
+      floatEl.setAttribute("data-mode", "pdf");
+      var pdfSrc = url.indexOf("#") === -1 ? url + "#view=FitH" : url;
+      floatPdf.src = pdfSrc;
+      floatPdf.style.display = "block";
+      return;
+    }
+    if (variant === "image" && url) {
+      floatEl.setAttribute("data-mode", "image");
+      floatImg.onerror = function () {
+        floatImg.onerror = null;
+        floatImg.removeAttribute("src");
+        floatImg.style.display = "none";
+        floatEl.setAttribute("data-mode", "none");
+        floatFb.style.display = "flex";
+        floatFb.textContent = kind || "—";
+      };
+      floatImg.src = url;
+      floatImg.style.display = "block";
+      return;
+    }
+    floatEl.setAttribute("data-mode", "none");
+    floatFb.style.display = "flex";
+    floatFb.textContent = kind || "—";
+  }
+
+  function showFloatPreview(row) {
+    if (!floatEl) return;
+    applyRowToFloat(row);
+    floatEl.hidden = false;
+    floatEl.setAttribute("aria-hidden", "true");
+    requestAnimationFrame(function () {
+      floatEl.classList.add("dir-float-preview--visible");
+    });
+  }
+
+  if (floatEl && main) {
+    main.addEventListener(
+      "mouseover",
+      function (e) {
+        var row = e.target && e.target.closest ? e.target.closest(".dir-row") : null;
+        if (!row || !main.contains(row)) return;
+        if (row.classList.contains("dir-row--hidden")) {
+          hideFloatPreview();
+          return;
+        }
+        floatActiveRow = row;
+        showFloatPreview(row);
+        positionFloatPreview(e.clientX, e.clientY);
+      },
+      true
+    );
+
+    main.addEventListener(
+      "mousemove",
+      function (e) {
+        if (!floatActiveRow || !floatEl.classList.contains("dir-float-preview--visible")) return;
+        var row = e.target && e.target.closest ? e.target.closest(".dir-row") : null;
+        if (!row || row !== floatActiveRow || row.classList.contains("dir-row--hidden")) {
+          hideFloatPreview();
+          return;
+        }
+        if (floatRaf) return;
+        floatRaf = requestAnimationFrame(function () {
+          floatRaf = null;
+          positionFloatPreview(e.clientX, e.clientY);
+        });
+      },
+      true
+    );
+
+    main.addEventListener(
+      "mouseleave",
+      function (e) {
+        if (e.relatedTarget && main.contains(e.relatedTarget)) return;
+        hideFloatPreview();
+      },
+      true
+    );
+  }
+})();
+  </script>
+<footer style="margin-top:3rem;padding:1rem 0;border-top:1px solid #e5e5e5;text-align:center;font-size:11px;color:#999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <a href="https://tiny.garden" target="_blank" rel="noopener" style="color:#999;text-decoration:none;display:inline-flex;align-items:center;gap:4px">
+    <span style="display:inline-block;width:16px;height:16px"><svg xmlns='http://www.w3.org/2000/svg' viewBox='1.5 5 12 12' shape-rendering='crispEdges'><rect x='7' y='6' width='1' height='1' fill='hsl(180,73%,77%)'/><rect x='6' y='7' width='1' height='1' fill='hsl(180,73%,42%)'/><rect x='7' y='7' width='1' height='1' fill='hsl(180,73%,57%)'/><rect x='8' y='7' width='1' height='1' fill='hsl(180,73%,42%)'/><rect x='7' y='8' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='9' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='10' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='11' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='12' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='6' y='13' width='1' height='1' fill='hsl(143,55%,40%)'/><rect x='7' y='13' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='14' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='15' width='1' height='1' fill='hsl(143,60%,32%)'/></svg></span>
+    made with tiny.garden
+  </a>
+</footer>
+</body>
+</html>

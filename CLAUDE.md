@@ -26,7 +26,8 @@ tiny.garden turns Are.na channels into static websites. Users log in with Are.na
 
 ### Key Modules
 - `src/lib/arena.ts` — Are.na API client (channels, blocks, user data)
-- `src/lib/build.ts` — Static site generator. Normalizes Are.na block types (Image, Text, Link, Media, Attachment) into a template-friendly shape, runs Handlebars
+- `src/lib/build-core.ts` — Pure static site generator (channel data in → file map out; no prisma/blob/providers imports). Normalizes Are.na block types (Image, Text, Link, Media, Attachment) into a template-friendly shape, runs Handlebars. Shared by hosted builds and the CLI's `tg export` (bundled via `cli/build.mjs`). Golden-file tests: `npm test` (regenerate with `UPDATE_GOLDEN=1 npm test`).
+- `src/lib/build.ts` — Hosted build wrapper around the core: Prisma site rows, provider dispatch, Vercel Blob asset mirroring / `generated/` output
 - `src/lib/session.ts` — Encrypted cookie-based sessions (AES-256-CBC)
 - `src/lib/db.ts` — Prisma client singleton
 - `src/middleware.ts` — Wildcard subdomain routing + auth guard for `/dashboard`

@@ -2,10 +2,11 @@
 import fs from "fs/promises";
 import os from "os";
 import path from "path";
-import readline from "readline/promises";
+import readline from "node:readline/promises";
 import { spawnSync } from "child_process";
 import crypto from "crypto";
 import { stdin as input, stdout as output } from "process";
+import { cmdExport } from "./export";
 
 type JsonValue = string | number | boolean | null | JsonObject | JsonValue[];
 type JsonObject = { [k: string]: JsonValue };
@@ -791,6 +792,12 @@ Usage:
   tg auth whoami
   tg auth logout
 
+  tg export --channel <slug> [--template <slug>] [--out <dir>] [--token <token>]
+            [--assets download|hotlink] [--bg <hex>] [--text <hex>] [--accent <hex>] [--border <hex>]
+            [--heading <font>] [--body <font>] [--url <site-url>] [--no-attribution]
+            Build a channel to a static site locally (self-hosted; needs an
+            Are.na personal access token from https://dev.are.na or ARENA_TOKEN).
+
   tg sites [--search <query>] [--json]
   tg search <query> [--scope mine|public|all] [--limit <n>] [--json]
   tg new [--channel <slug>] [--template <slug>] [--subdomain <name>] [--wait] [--yes]
@@ -815,6 +822,8 @@ async function main(): Promise<void> {
   if (command[0] === "auth" && command[1] === "login") return cmdAuthLogin(flags);
   if (command[0] === "auth" && command[1] === "whoami") return cmdAuthWhoami();
   if (command[0] === "auth" && command[1] === "logout") return cmdAuthLogout();
+
+  if (command[0] === "export") return cmdExport(flags);
 
   if (command[0] === "sites") return cmdSites(flags);
   if (command[0] === "search") return cmdSearch(command, flags);

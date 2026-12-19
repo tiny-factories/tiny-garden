@@ -1,4 +1,4 @@
-import type { SiteData, TemplateBlock } from "./build";
+import type { SiteData, TemplateBlock } from "./build-core";
 import {
   featureRequestBracketLabelToStatusKey,
   featureRequestSearchText,
