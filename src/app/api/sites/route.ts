@@ -71,12 +71,6 @@ export async function POST(req: NextRequest) {
     customCss?: string;
   } | undefined;
   if (initialTheme !== undefined && initialTheme !== null) {
-    if (!user.isAdmin) {
-      return NextResponse.json(
-        { error: "Initial theme is only available for admins." },
-        { status: 403 }
-      );
-    }
     const parsed = themeToDbFields(initialTheme);
     if (!parsed) {
       return NextResponse.json(

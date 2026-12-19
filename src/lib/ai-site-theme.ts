@@ -156,6 +156,10 @@ export function themeToDbFields(input: unknown):
 export async function generateAiSiteTheme(input: {
   userPrompt: string;
   templateSlug: string;
+  /** Theme currently shown in the preview; when set, the prompt is a refinement of it. */
+  current?: AiSiteThemeResult | null;
+  /** Earlier requests in this conversation, oldest first. */
+  history?: string[];
 }): Promise<AiSiteThemeResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -177,7 +181,18 @@ export async function generateAiSiteTheme(input: {
     messages: [
       {
         role: "user",
-        content: `The site owner described their goals in free text. Propose a cohesive theme.\n\n---\n${input.userPrompt.trim()}\n---`,
+        content: input.current
+          ? [
+              "The site owner is refining an existing theme. Keep what they did not ask to change; apply the new request.",
+              input.history?.length
+                ? `Earlier requests (oldest first):\n${input.history.map((h) => `- ${h}`).join("\n")}`
+                : "",
+              `Current theme JSON:\n${JSON.stringify(input.current)}`,
+              `New request:\n---\n${input.userPrompt.trim()}\n---`,
+            ]
+              .filter(Boolean)
+              .join("\n\n")
+          : `The site owner described their goals in free text. Propose a cohesive theme.\n\n---\n${input.userPrompt.trim()}\n---`,
       },
     ],
   });

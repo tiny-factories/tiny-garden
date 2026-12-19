@@ -24,6 +24,7 @@ model User {
   subscription  Subscription?
   apiTokens     ApiToken[]
   buildRequests BuildRequest[]
+  aiThemeRequests AiThemeRequest[]
 }
 
 model Site {
@@ -105,4 +106,15 @@ model TemplateExampleChannel {
   channelSlug   String?
   channelTitle  String?
   updatedAt     DateTime @updatedAt
+}
+
+/// One row per AI theme generation request; used for per-user rate limits (src/lib/ai-theme-limits.ts).
+model AiThemeRequest {
+  id        String   @id @default(cuid())
+  userId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

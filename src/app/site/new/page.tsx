@@ -2,25 +2,34 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowBigLeft } from "lucide-react";
+import { ArrowUp, Download, RotateCcw, Upload } from "lucide-react";
 import { track } from "@/lib/track";
-import { SegmentedControl } from "@/components/toolbar";
 import { SitePreviewColumn } from "@/components/site-preview-column";
 import {
   SiteChannelPicker,
   type SiteChannelPickerChannel,
 } from "@/components/site-channel-picker";
-import {
-  DEFAULT_THEME_COLORS,
-  DEFAULT_THEME_FONTS,
-  type ThemeColors,
-  type ThemeFonts,
-} from "@/lib/theme-css-tokens";
+import type { ThemeColors, ThemeFonts } from "@/lib/theme-css-tokens";
 
 const CUSTOM_TEMPLATE_ID = "custom";
 
-type AiThemeSuggestion = {
+/** Shown first on the start screen; everything else sits behind "All templates". */
+const STARTER_TEMPLATE_IDS = [
+  "blog",
+  "feed",
+  "gallery",
+  "photography",
+  "timeline",
+  "portfolio",
+];
+
+const PROMPT_IDEAS = [
+  "A quiet reading room for my research notes",
+  "Bold photo portfolio, black background",
+  "Warm, playful zine with big type",
+];
+
+type AiTheme = {
   colors: ThemeColors;
   fonts: ThemeFonts;
   customCss: string | null;
@@ -31,70 +40,61 @@ interface TemplateMeta {
   name: string;
   description: string;
   id: string;
+  /** Retired templates are never offered for new sites. */
+  hidden?: boolean;
 }
 
-type CreationMode = "preset" | "ai-custom";
+type ChatMessage =
+  | { id: number; role: "user"; text: string }
+  | { id: number; role: "assistant"; theme: AiTheme }
+  | { id: number; role: "error"; text: string };
 
-function timeAgo(dateStr: string): string {
-  const seconds = Math.floor(
-    (Date.now() - new Date(dateStr).getTime()) / 1000
-  );
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 30) return `${days}d ago`;
-  const months = Math.floor(days / 30);
-  return `${months}mo ago`;
-}
+/** Start = prompt + starters. Build = chat/settings column + live preview. */
+type Stage = "start" | "build";
 
 export default function NewSitePage() {
   const router = useRouter();
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [accountLoaded, setAccountLoaded] = useState(false);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
 
   const [templates, setTemplates] = useState<TemplateMeta[]>([]);
   const [selectedChannel, setSelectedChannel] =
     useState<SiteChannelPickerChannel | null>(null);
-  const [selectedTemplate, setSelectedTemplate] = useState("");
-  const [subdomain, setSubdomain] = useState("");
-
   const [existingSlugs, setExistingSlugs] = useState<Set<string>>(new Set());
 
-  const [creationMode, setCreationMode] = useState<CreationMode>("preset");
-  const [aiPrompt, setAiPrompt] = useState("");
+  const [stage, setStage] = useState<Stage>("start");
+  const [templateId, setTemplateId] = useState("blog");
+  const [showAllTemplates, setShowAllTemplates] = useState(false);
+  const [subdomain, setSubdomain] = useState("");
+
+  const [draft, setDraft] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [theme, setTheme] = useState<AiTheme | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState("");
-  const [aiSuggestion, setAiSuggestion] = useState<AiThemeSuggestion | null>(
-    null
-  );
-  const [applyAiTheme, setApplyAiTheme] = useState(true);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const messageId = useRef(0);
+  const threadEndRef = useRef<HTMLDivElement>(null);
 
-  const [presetPreviewRev, setPresetPreviewRev] = useState(0);
-  const [aiPreviewFetchKey, setAiPreviewFetchKey] = useState(0);
-  const [aiPreviewBlobUrl, setAiPreviewBlobUrl] = useState<string | null>(null);
-  const aiPreviewObjectUrlRef = useRef<string | null>(null);
+  const [previewRev, setPreviewRev] = useState(0);
+  const [themedPreviewUrl, setThemedPreviewUrl] = useState<string | null>(null);
+  const themedPreviewUrlRef = useRef<string | null>(null);
 
-  const presetTemplates = useMemo(
-    () => templates.filter((t) => t.id !== CUSTOM_TEMPLATE_ID),
-    [templates]
-  );
-
-  const showAiFork = isAdmin;
-  const effectiveMode: CreationMode = isAdmin ? creationMode : "preset";
-  const showAiWorkspace = isAdmin && creationMode === "ai-custom";
-  const showPresetGrid = !isAdmin || creationMode === "preset";
+  const [aiAvailable, setAiAvailable] = useState(false);
+  /** Today's AI usage; null = unlimited (admins) or unknown. */
+  const [aiUsage, setAiUsage] = useState<{ used: number; limit: number } | null>(null);
 
   useEffect(() => {
-    fetch("/api/account")
+    fetch("/api/ai-site-theme")
       .then((r) => (r.ok ? r.json() : {}))
-      .then((data: { isAdmin?: boolean }) => {
-        if (data.isAdmin) setIsAdmin(true);
+      .then((data: { available?: boolean; usage?: { used: number; limit: number } | null }) => {
+        setAiAvailable(Boolean(data.available));
+        setAiUsage(data.usage ?? null);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setAccountLoaded(true));
   }, []);
 
   useEffect(() => {
@@ -109,95 +109,112 @@ export default function NewSitePage() {
     fetch("/api/templates")
       .then((r) => r.json())
       .then((data: TemplateMeta[]) => {
-        const list = Array.isArray(data) ? data : [];
-        setTemplates(list);
-        if (list.length === 0) return;
-        const nonCustom = list.filter((t) => t.id !== CUSTOM_TEMPLATE_ID);
-        const preferred = nonCustom.find((t) => t.id === "blog");
-        setSelectedTemplate(
-          preferred?.id ?? nonCustom[0]?.id ?? list[0]?.id ?? ""
+        setTemplates(
+          (Array.isArray(data) ? data : []).filter(
+            (t) => !t.hidden && t.id !== CUSTOM_TEMPLATE_ID
+          )
         );
       });
   }, []);
 
-  const presetTemplatePreviewUrl = useMemo(() => {
-    if (!selectedTemplate || showAiWorkspace) return null;
-    const params = new URLSearchParams({ template: selectedTemplate });
-    params.set("rev", String(presetPreviewRev));
+  const starterTemplates = useMemo(() => {
+    const byId = new Map(templates.map((t) => [t.id, t]));
+    const starters = STARTER_TEMPLATE_IDS.map((id) => byId.get(id)).filter(
+      (t): t is TemplateMeta => Boolean(t)
+    );
+    return starters.length > 0 ? starters : templates.slice(0, 6);
+  }, [templates]);
+
+  const visibleTemplates = showAllTemplates ? templates : starterTemplates;
+
+  const templateName =
+    templateId === CUSTOM_TEMPLATE_ID
+      ? "Custom"
+      : (templates.find((t) => t.id === templateId)?.name ?? templateId);
+
+  // Plain template preview (no theme) is a cacheable GET; a themed preview is
+  // a POST rendered into a blob URL.
+  const plainPreviewUrl = useMemo(() => {
+    if (stage !== "build" || theme) return null;
+    const params = new URLSearchParams({
+      template: templateId,
+      rev: String(previewRev),
+    });
     return `/api/templates/preview?${params.toString()}`;
-  }, [selectedTemplate, showAiWorkspace, presetPreviewRev]);
+  }, [stage, theme, templateId, previewRev]);
 
   useEffect(() => {
-    if (!showAiWorkspace) {
-      if (aiPreviewObjectUrlRef.current) {
-        URL.revokeObjectURL(aiPreviewObjectUrlRef.current);
-        aiPreviewObjectUrlRef.current = null;
+    if (stage !== "build" || !theme) {
+      if (themedPreviewUrlRef.current) {
+        URL.revokeObjectURL(themedPreviewUrlRef.current);
+        themedPreviewUrlRef.current = null;
       }
-      setAiPreviewBlobUrl(null);
+      setThemedPreviewUrl(null);
       return;
     }
 
     let cancelled = false;
-
-    const colors = aiSuggestion?.colors ?? DEFAULT_THEME_COLORS;
-    const fonts = aiSuggestion?.fonts ?? DEFAULT_THEME_FONTS;
-    const customCss = aiSuggestion?.customCss ?? null;
-
     (async () => {
       const res = await fetch("/api/templates/preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
-          template: CUSTOM_TEMPLATE_ID,
-          bg: colors.background,
-          text: colors.text,
-          accent: colors.accent,
-          border: colors.border,
-          headingFont: fonts.heading,
-          bodyFont: fonts.body,
-          ...(customCss ? { customCss } : {}),
+          template: templateId,
+          bg: theme.colors.background,
+          text: theme.colors.text,
+          accent: theme.colors.accent,
+          border: theme.colors.border,
+          headingFont: theme.fonts.heading,
+          bodyFont: theme.fonts.body,
+          ...(theme.customCss ? { customCss: theme.customCss } : {}),
         }),
       });
       if (!res.ok || cancelled) return;
-      const blob = await res.blob();
-      const nextUrl = URL.createObjectURL(blob);
-      if (aiPreviewObjectUrlRef.current) {
-        URL.revokeObjectURL(aiPreviewObjectUrlRef.current);
+      const nextUrl = URL.createObjectURL(await res.blob());
+      if (cancelled) {
+        URL.revokeObjectURL(nextUrl);
+        return;
       }
-      aiPreviewObjectUrlRef.current = nextUrl;
-      setAiPreviewBlobUrl(nextUrl);
+      if (themedPreviewUrlRef.current) {
+        URL.revokeObjectURL(themedPreviewUrlRef.current);
+      }
+      themedPreviewUrlRef.current = nextUrl;
+      setThemedPreviewUrl(nextUrl);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [showAiWorkspace, aiSuggestion, aiPreviewFetchKey]);
+  }, [stage, theme, templateId, previewRev]);
 
   useEffect(() => {
     return () => {
-      if (aiPreviewObjectUrlRef.current) {
-        URL.revokeObjectURL(aiPreviewObjectUrlRef.current);
-        aiPreviewObjectUrlRef.current = null;
+      if (themedPreviewUrlRef.current) {
+        URL.revokeObjectURL(themedPreviewUrlRef.current);
       }
     };
   }, []);
 
-  const activePreviewUrl = showAiWorkspace ? aiPreviewBlobUrl : presetTemplatePreviewUrl;
+  useEffect(() => {
+    threadEndRef.current?.scrollIntoView({ block: "end" });
+  }, [messages, aiLoading]);
 
-  const draftSubdomain = subdomain.trim() || "your-subdomain";
+  const previewUrl = theme ? themedPreviewUrl : plainPreviewUrl;
+
   const draftSite = useMemo(
     () => ({
-      subdomain: draftSubdomain,
+      subdomain: subdomain.trim() || "your-subdomain",
       channelTitle: selectedChannel?.title ?? "Channel",
       lastBuiltAt: null as string | null,
     }),
-    [draftSubdomain, selectedChannel?.title]
+    [subdomain, selectedChannel?.title]
   );
 
-  const previewCardDescription = showAiWorkspace
-    ? "Sample channel and AI theme until publish. Your plant icon appears after the first build."
-    : "Sample channel for this template until publish. Your Are.na channel replaces it after the first build.";
+  function nextId() {
+    messageId.current += 1;
+    return messageId.current;
+  }
 
   function handleChannelSelect(channel: SiteChannelPickerChannel) {
     setSelectedChannel(channel);
@@ -205,58 +222,155 @@ export default function NewSitePage() {
     setSubdomain((s) => s || channel.slug);
   }
 
-  function selectPresetMode() {
-    setCreationMode("preset");
-    const preferred = presetTemplates.find((t) => t.id === "blog");
-    setSelectedTemplate(
-      preferred?.id ?? presetTemplates[0]?.id ?? "blog"
-    );
+  function pickTemplate(id: string) {
+    setTemplateId(id);
+    setStage("build");
+    track("new-site-template-picked", { template: id });
   }
 
-  function selectAiCustomMode() {
-    setCreationMode("ai-custom");
-    setSelectedTemplate(CUSTOM_TEMPLATE_ID);
-    setAiError("");
+  function startOver() {
+    setStage("start");
+    setMessages([]);
+    setTheme(null);
+    setDraft("");
+    setError("");
+    setImportError("");
   }
 
-  function handlePreviewRefresh() {
-    if (showAiWorkspace) {
-      setAiPreviewFetchKey((k) => k + 1);
-    } else {
-      setPresetPreviewRev((n) => n + 1);
+  async function importThemeFile(file: File) {
+    setImporting(true);
+    setImportError("");
+    try {
+      const text = await file.text();
+      const res = await fetch("/api/theme-file/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ text, filename: file.name }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg =
+          typeof data.error === "string" ? data.error : "Couldn't read that theme file.";
+        if (stage === "start") setImportError(msg);
+        else setMessages((m) => [...m, { id: nextId(), role: "error", text: msg }]);
+        return;
+      }
+      const next: AiTheme = {
+        colors: data.colors,
+        fonts: data.fonts,
+        customCss: data.customCss ?? null,
+        notes: data.notes ?? `Imported from ${file.name}.`,
+      };
+      if (typeof data.template === "string") setTemplateId(data.template);
+      else if (stage === "start") setTemplateId(CUSTOM_TEMPLATE_ID);
+      setStage("build");
+      setTheme(next);
+      setMessages((m) => [
+        ...m,
+        { id: nextId(), role: "user", text: `Uploaded ${file.name}` },
+        { id: nextId(), role: "assistant", theme: next },
+      ]);
+      track("theme-file-imported", { ext: file.name.split(".").pop() ?? "" });
+    } catch {
+      setImportError("Couldn't read that file.");
+    } finally {
+      setImporting(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
 
-  async function handleSuggestTheme() {
-    if (!aiPrompt.trim()) return;
+  async function downloadThemeFile() {
+    const res = await fetch("/api/theme-file", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ template: templateId, theme }),
+    });
+    if (!res.ok) return;
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `tiny-garden-theme-${templateId}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+    track("theme-file-downloaded", { template: templateId });
+  }
+
+  const themeFileInput = (
+    <input
+      ref={fileInputRef}
+      type="file"
+      accept=".md,.markdown,.json,.css,text/markdown,application/json,text/css"
+      className="hidden"
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        if (f) void importThemeFile(f);
+      }}
+    />
+  );
+
+  async function sendPrompt(rawText: string) {
+    const text = rawText.trim();
+    if (!text || aiLoading || !aiAvailable) return;
+
+    // A prompt from the start screen means "make me something custom".
+    const template = stage === "start" ? CUSTOM_TEMPLATE_ID : templateId;
+    const history = messages
+      .filter((m): m is Extract<ChatMessage, { role: "user" }> => m.role === "user")
+      .map((m) => m.text);
+
+    if (stage === "start") {
+      setTemplateId(CUSTOM_TEMPLATE_ID);
+      setStage("build");
+    }
+    setDraft("");
+    setMessages((m) => [...m, { id: nextId(), role: "user", text }]);
     setAiLoading(true);
-    setAiError("");
+
     try {
-      const res = await fetch("/api/admin/ai-site-theme", {
+      const res = await fetch("/api/ai-site-theme", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
-          prompt: aiPrompt.trim(),
-          template: CUSTOM_TEMPLATE_ID,
+          prompt: text,
+          template,
+          ...(theme ? { current: theme, history } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (data && typeof data === "object" && "usage" in data) {
+        setAiUsage(data.usage ?? null);
+      }
       if (!res.ok) {
-        setAiError(
-          typeof data.error === "string" ? data.error : "Theme generation failed"
-        );
-        setAiSuggestion(null);
+        setMessages((m) => [
+          ...m,
+          {
+            id: nextId(),
+            role: "error",
+            text:
+              typeof data.error === "string"
+                ? data.error
+                : "Couldn't generate a theme. Try again.",
+          },
+        ]);
         return;
       }
-      setAiSuggestion({
+      const next: AiTheme = {
         colors: data.colors,
         fonts: data.fonts,
         customCss: data.customCss ?? null,
         notes: data.notes ?? null,
-      });
-      setApplyAiTheme(true);
-      track("admin-ai-theme-suggested", { template: CUSTOM_TEMPLATE_ID });
+      };
+      setTheme(next);
+      setMessages((m) => [...m, { id: nextId(), role: "assistant", theme: next }]);
+      track("ai-theme-suggested", { template, turn: history.length + 1 });
+    } catch {
+      setMessages((m) => [
+        ...m,
+        { id: nextId(), role: "error", text: "Network error. Try again." },
+      ]);
     } finally {
       setAiLoading(false);
     }
@@ -270,22 +384,14 @@ export default function NewSitePage() {
     const payload: Record<string, unknown> = {
       channelSlug: selectedChannel.slug,
       channelTitle: selectedChannel.title,
-      template: selectedTemplate,
+      template: templateId,
       subdomain: subdomain.toLowerCase().replace(/[^a-z0-9-]/g, ""),
     };
-
-    if (
-      isAdmin &&
-      effectiveMode === "ai-custom" &&
-      applyAiTheme &&
-      aiSuggestion
-    ) {
+    if (theme) {
       payload.initialTheme = {
-        colors: aiSuggestion.colors,
-        fonts: aiSuggestion.fonts,
-        ...(aiSuggestion.customCss
-          ? { customCss: aiSuggestion.customCss }
-          : {}),
+        colors: theme.colors,
+        fonts: theme.fonts,
+        ...(theme.customCss ? { customCss: theme.customCss } : {}),
       };
     }
 
@@ -298,20 +404,14 @@ export default function NewSitePage() {
     if (res.ok) {
       const site = await res.json();
       track("site-created", {
-        template: selectedTemplate,
+        template: templateId,
         channel: selectedChannel.slug,
         subdomain,
-        adminAiTheme:
-          isAdmin &&
-          effectiveMode === "ai-custom" &&
-          applyAiTheme &&
-          aiSuggestion
-            ? 1
-            : 0,
+        aiTheme: theme ? 1 : 0,
       });
       router.push(`/sites?building=${encodeURIComponent(site.id)}`);
     } else {
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       track("site-create-error", { error: data.error || "unknown" });
       setError(data.error || "Failed to create site");
       setCreating(false);
@@ -331,239 +431,430 @@ export default function NewSitePage() {
     );
   }
 
-  const leftSectionTitle = showAiWorkspace
-    ? "Custom (AI)"
-    : "Templates";
+  const channelLine = (
+    <p className="mt-1 text-xs text-neutral-400 dark:text-neutral-500">
+      From{" "}
+      <span className="text-neutral-600 dark:text-neutral-300">
+        {selectedChannel.title}
+      </span>
+      {" · "}
+      <button
+        type="button"
+        onClick={() => {
+          setSelectedChannel(null);
+          startOver();
+        }}
+        className="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-700 dark:decoration-neutral-600 dark:hover:text-neutral-200"
+      >
+        change channel
+      </button>
+    </p>
+  );
 
-  return (
-    <main className="flex min-h-0 w-full min-w-0 flex-1 flex-col px-4 py-8 sm:px-6">
-      <div className="flex min-h-0 flex-1 flex-col gap-6">
-        <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between sm:gap-4">
-          <div className="min-w-0 pb-2 sm:flex-1">
-            <div className="flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 text-lg font-medium">
-              <Link
-                href="/sites"
-                className="text-neutral-400 hover:text-neutral-600 shrink-0 inline-flex dark:hover:text-neutral-300 dark:text-neutral-500"
-                aria-label="Back to sites"
-              >
-                <ArrowBigLeft className="size-7" strokeWidth={1.75} aria-hidden />
-              </Link>
-              <h1 className="min-w-0 text-lg font-medium text-neutral-950 dark:text-neutral-50">
-                New site
-              </h1>
-            </div>
-            <p className="mt-1 max-w-full text-xs text-neutral-400 dark:text-neutral-500">
-              {selectedChannel.title}
-              {" · "}
-              {effectiveMode === "ai-custom" ? "custom" : selectedTemplate}
-            </p>
-          </div>
-          {showAiFork ? (
-            <SegmentedControl<CreationMode>
-              segments={[
-                { value: "preset", label: "Preset templates" },
-                { value: "ai-custom", label: "Custom (AI)" },
-              ]}
-              value={creationMode}
-              onChange={(mode) => {
-                if (mode === "preset") selectPresetMode();
-                else selectAiCustomMode();
-              }}
-              ariaLabel="New site workflow"
-              className="w-full max-w-[16rem] shrink-0 sm:w-[16rem] sm:self-end"
-              labelClassName="px-3 text-xs font-medium"
-            />
-          ) : null}
-        </div>
+  /* ---------------------------------------------------------------- start */
 
-        <div className="outline-none flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 md:flex-row md:items-stretch md:gap-6 md:min-h-[min(560px,calc(100vh-10rem))]">
-            <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 md:min-h-0">
-              <h2 className="shrink-0 text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                {leftSectionTitle}
-              </h2>
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-neutral-200 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-950">
-                <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-4">
-                  {showPresetGrid && (
-                    <div>
-                      <p className="mb-3 text-[11px] leading-snug text-neutral-400 dark:text-neutral-500">
-                        Pick a layout. The preview updates on the right on desktop.
-                      </p>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {presetTemplates.map((t) => (
-                          <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => setSelectedTemplate(t.id)}
-                            className={`text-left rounded-md border p-3 text-sm transition-colors ${
-                              selectedTemplate === t.id
-                                ? "border-neutral-900 bg-neutral-50 dark:border-neutral-100 dark:bg-neutral-900/80"
-                                : "border-neutral-200 hover:border-neutral-300 dark:border-neutral-700 dark:hover:border-neutral-500"
-                            }`}
-                          >
-                            <p className="font-medium text-neutral-900 dark:text-neutral-100">
-                              {t.name}
-                            </p>
-                            <p className="mt-1 text-xs text-neutral-400 dark:text-neutral-500">
-                              {t.description}
-                            </p>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+  if (stage === "start") {
+    return (
+      <main className="w-full min-w-0 flex-1 px-4 py-12 sm:px-6 sm:py-16">
+        <div className="mx-auto w-full max-w-3xl">
+          <h1 className="text-2xl font-medium tracking-tight text-neutral-950 dark:text-neutral-50">
+            {aiAvailable ? "What should this site feel like?" : "Pick a starting point"}
+          </h1>
+          {channelLine}
 
-                  {showAiWorkspace && (
-                    <div className="space-y-4">
-                      <p className="text-[11px] leading-relaxed text-neutral-400 dark:text-neutral-500">
-                        Template type is <span className="font-medium text-neutral-600 dark:text-neutral-400">Custom</span>
-                        . Describe the mood; we generate theme tokens and optional layout CSS. Use{" "}
-                        <span className="font-medium">Update preview</span> to refresh the frame.
-                      </p>
-                      <textarea
-                        value={aiPrompt}
-                        onChange={(e) => setAiPrompt(e.target.value)}
-                        rows={10}
-                        placeholder="e.g. Dark editorial, high contrast, monospace accents for a research reading room…"
-                        className="w-full min-h-[200px] rounded-md border border-neutral-200 bg-white px-3 py-2 text-sm outline-none transition-colors focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900/40 dark:focus:border-neutral-500"
-                      />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={handleSuggestTheme}
-                          disabled={aiLoading || !aiPrompt.trim()}
-                          className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-white"
-                        >
-                          {aiLoading ? "Generating…" : "Update preview"}
-                        </button>
-                        {aiSuggestion ? (
-                          <label className="flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-400">
-                            <input
-                              type="checkbox"
-                              checked={applyAiTheme}
-                              onChange={(e) => setApplyAiTheme(e.target.checked)}
-                            />
-                            Save generated theme when creating
-                          </label>
-                        ) : null}
-                      </div>
-                      {aiError ? (
-                        <p className="text-xs text-red-500">{aiError}</p>
-                      ) : null}
-                      {aiSuggestion ? (
-                        <div className="space-y-3 rounded-md border border-neutral-200 bg-neutral-50/90 p-3 text-xs dark:border-neutral-700 dark:bg-neutral-900/50">
-                          {aiSuggestion.notes ? (
-                            <p className="italic text-neutral-600 dark:text-neutral-400">
-                              {aiSuggestion.notes}
-                            </p>
-                          ) : null}
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="shrink-0 text-neutral-500">Tokens</span>
-                            {(
-                              [
-                                ["bg", aiSuggestion.colors.background],
-                                ["text", aiSuggestion.colors.text],
-                                ["accent", aiSuggestion.colors.accent],
-                                ["border", aiSuggestion.colors.border],
-                              ] as const
-                            ).map(([label, hex]) => (
-                              <span
-                                key={label}
-                                title={`${label}: ${hex}`}
-                                className="inline-flex items-center gap-1 overflow-hidden rounded border border-neutral-200 dark:border-neutral-600"
-                              >
-                                <span
-                                  className="block h-6 w-6"
-                                  style={{ backgroundColor: hex }}
-                                />
-                                <span className="pr-1.5 font-mono text-[10px] text-neutral-500">
-                                  {hex}
-                                </span>
-                              </span>
-                            ))}
-                          </div>
-                          <p className="text-neutral-500">
-                            Fonts — heading{" "}
-                            <code className="text-neutral-800 dark:text-neutral-200">
-                              {aiSuggestion.fonts.heading}
-                            </code>
-                            {" · "}
-                            body{" "}
-                            <code className="text-neutral-800 dark:text-neutral-200">
-                              {aiSuggestion.fonts.body}
-                            </code>
-                          </p>
-                          {aiSuggestion.customCss ? (
-                            <details className="text-neutral-500">
-                              <summary className="cursor-pointer text-neutral-600 dark:text-neutral-400">
-                                Layout CSS ({aiSuggestion.customCss.length} chars)
-                              </summary>
-                              <pre className="mt-2 max-h-36 overflow-x-auto overflow-y-auto rounded bg-neutral-100 p-2 text-[10px] leading-relaxed dark:bg-neutral-950">
-                                {aiSuggestion.customCss}
-                              </pre>
-                            </details>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
-
-                  <div>
-                    <h3 className="mb-3 text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                      Subdomain
-                    </h3>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={subdomain}
-                        onChange={(e) => setSubdomain(e.target.value)}
-                        className="flex-1 rounded-md border border-neutral-200 px-3 py-2 text-sm outline-none transition-colors focus:border-neutral-400 dark:border-neutral-700 dark:focus:border-neutral-500"
-                        placeholder="my-site"
-                      />
-                      <span className="shrink-0 text-sm text-neutral-400 dark:text-neutral-500">
-                        .tiny.garden
-                      </span>
-                    </div>
-                  </div>
-
-                  {error ? (
-                    <p className="text-sm text-red-500">{error}</p>
-                  ) : null}
-
+          {!accountLoaded ? (
+            <div className="mt-8 h-[132px] animate-pulse rounded-xl bg-neutral-100 dark:bg-neutral-900" />
+          ) : aiAvailable ? (
+            <div className="mt-8">
+              <Composer
+                value={draft}
+                onChange={setDraft}
+                onSubmit={() => sendPrompt(draft)}
+                disabled={aiLoading}
+                placeholder="Describe the site you want: mood, colors, type, layout…"
+                rows={3}
+                autoFocus
+              />
+              <AiUsageNote usage={aiUsage} className="mt-2" />
+              <div className="mt-3 flex flex-wrap gap-2">
+                {PROMPT_IDEAS.map((idea) => (
                   <button
+                    key={idea}
                     type="button"
-                    onClick={handleCreate}
-                    disabled={creating || !subdomain.trim()}
-                    className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-white"
+                    onClick={() => sendPrompt(idea)}
+                    className="rounded-full border border-neutral-200 px-3 py-1 text-xs text-neutral-500 transition-colors hover:border-neutral-400 hover:text-neutral-800 dark:border-neutral-700 dark:text-neutral-400 dark:hover:border-neutral-500 dark:hover:text-neutral-100"
                   >
-                    {creating ? "Creating…" : "Create & publish"}
+                    {idea}
                   </button>
-                </div>
+                ))}
               </div>
             </div>
+          ) : null}
 
-            <div className="hidden min-h-0 w-full min-w-0 flex-1 flex-col gap-2 md:flex md:min-h-0">
-              <h2 className="shrink-0 text-xs font-medium text-neutral-500 dark:text-neutral-400">
-                Preview
+          <div className="mt-4 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-neutral-400 dark:text-neutral-500">
+            {themeFileInput}
+            <span>Already have a theme?</span>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={importing}
+              className="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-700 disabled:opacity-50 dark:decoration-neutral-600 dark:hover:text-neutral-200"
+            >
+              {importing ? "Reading…" : "Upload a theme file"}
+            </button>
+            <span>or</span>
+            <a
+              href={`/api/theme-file?template=${encodeURIComponent(CUSTOM_TEMPLATE_ID)}`}
+              onClick={() => track("theme-file-downloaded", { template: CUSTOM_TEMPLATE_ID, from: "start" })}
+              className="underline decoration-neutral-300 underline-offset-2 hover:text-neutral-700 dark:decoration-neutral-600 dark:hover:text-neutral-200"
+            >
+              get the theme guide
+            </a>
+            <span>for you or your agent to build from.</span>
+            {importError ? <span className="w-full text-red-500">{importError}</span> : null}
+          </div>
+
+          <section className={aiAvailable ? "mt-14" : "mt-8"}>
+            <div className="mb-3 flex items-baseline justify-between gap-4">
+              <h2 className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                {aiAvailable ? "Or start from a template" : "Templates"}
               </h2>
-              <SitePreviewColumn
-                site={draftSite}
-                iconSvg={null}
-                iconLoading={false}
-                previewUrl={activePreviewUrl}
-                onPreviewRefresh={handlePreviewRefresh}
-                showPollinator={false}
-                iconGrowCycle={0}
-                iconVersion={0}
-                iconSproutPulse={false}
-                columnClassName="flex w-full min-w-0 min-h-0 flex-1 flex-col gap-3"
-                dashboardPreview
-                previewCardDescription={previewCardDescription}
-              />
+              {templates.length > starterTemplates.length ? (
+                <button
+                  type="button"
+                  onClick={() => setShowAllTemplates((v) => !v)}
+                  className="text-xs text-neutral-400 transition-colors hover:text-neutral-800 dark:text-neutral-500 dark:hover:text-neutral-200"
+                >
+                  {showAllTemplates
+                    ? "Fewer templates"
+                    : `All templates (${templates.length})`}
+                </button>
+              ) : null}
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {visibleTemplates.map((t) => (
+                <TemplateCard key={t.id} template={t} onSelect={pickTemplate} />
+              ))}
+            </div>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
+  /* ---------------------------------------------------------------- build */
+
+  const subdomainValid = subdomain.trim().length > 0;
+
+  return (
+    <main className="flex w-full min-w-0 flex-1 flex-col px-4 py-6 sm:px-6">
+      <div className="mb-4 flex items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-lg font-medium text-neutral-950 dark:text-neutral-50">
+            New site
+          </h1>
+          {channelLine}
+        </div>
+        <button
+          type="button"
+          onClick={startOver}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+        >
+          <RotateCcw className="size-3.5" aria-hidden />
+          Start over
+        </button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-6 md:h-[calc(100dvh-11rem)] md:min-h-[520px] md:flex-row">
+        {/* Left: conversation + settings */}
+        <section className="flex min-h-[420px] w-full min-w-0 flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white md:min-h-0 md:w-[400px] md:shrink-0 lg:w-[440px] dark:border-neutral-800 dark:bg-neutral-950">
+          <div className="flex items-center justify-between gap-3 border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
+            <div className="min-w-0">
+              <p className="text-[11px] uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
+                Template
+              </p>
+              <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                {templateName}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {theme ? <Swatches theme={theme} /> : null}
+              {themeFileInput}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={importing || aiLoading}
+                title="Upload a theme file (.md, .json or .css)"
+                aria-label="Upload a theme file"
+                className="rounded-md p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-800 disabled:opacity-50 dark:text-neutral-500 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+              >
+                <Upload className="size-3.5" aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => void downloadThemeFile()}
+                title="Download this theme as a Markdown file you or an agent can edit"
+                aria-label="Download theme file"
+                className="rounded-md p-1.5 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-500 dark:hover:bg-neutral-900 dark:hover:text-neutral-100"
+              >
+                <Download className="size-3.5" aria-hidden />
+              </button>
             </div>
           </div>
+
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
+            {messages.length === 0 ? (
+              <p className="text-sm leading-relaxed text-neutral-500 dark:text-neutral-400">
+                {aiAvailable
+                  ? `This is ${templateName} with sample content. Describe any changes, like colors, type or mood, and the preview will update.`
+                  : `This is ${templateName} with sample content. Your channel replaces it after the first build. Pick a subdomain below to publish.`}
+              </p>
+            ) : null}
+            {messages.map((m) => (
+              <ChatBubble key={m.id} message={m} />
+            ))}
+            {aiLoading ? (
+              <p className="flex items-center gap-2 text-sm text-neutral-400 dark:text-neutral-500">
+                <span className="inline-block size-1.5 animate-pulse rounded-full bg-current" />
+                Designing…
+              </p>
+            ) : null}
+            <div ref={threadEndRef} />
+          </div>
+
+          {aiAvailable ? (
+            <div className="px-3 pb-3">
+              <Composer
+                value={draft}
+                onChange={setDraft}
+                onSubmit={() => sendPrompt(draft)}
+                disabled={aiLoading}
+                placeholder={
+                  theme ? "Ask for changes…" : `Restyle ${templateName}…`
+                }
+                rows={2}
+              />
+              <AiUsageNote usage={aiUsage} className="mt-1.5 px-1" />
+            </div>
+          ) : null}
+
+          <div className="space-y-3 border-t border-neutral-100 px-4 py-4 dark:border-neutral-800">
+            <label className="block">
+              <span className="sr-only">Subdomain</span>
+              <span className="flex items-center rounded-md border border-neutral-200 text-sm transition-colors focus-within:border-neutral-400 dark:border-neutral-700 dark:focus-within:border-neutral-500">
+                <input
+                  type="text"
+                  value={subdomain}
+                  onChange={(e) => setSubdomain(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent px-3 py-2 outline-none"
+                  placeholder="my-site"
+                />
+                <span className="shrink-0 pr-3 text-neutral-400 dark:text-neutral-500">
+                  .tiny.garden
+                </span>
+              </span>
+            </label>
+            {error ? <p className="text-sm text-red-500">{error}</p> : null}
+            <button
+              type="button"
+              onClick={handleCreate}
+              disabled={creating || aiLoading || !subdomainValid}
+              className="w-full rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-white"
+            >
+              {creating ? "Creating…" : "Create & publish"}
+            </button>
+          </div>
+        </section>
+
+        {/* Right: live preview */}
+        <div className="hidden min-h-0 min-w-0 flex-1 flex-col md:flex">
+          <SitePreviewColumn
+            site={draftSite}
+            iconSvg={null}
+            iconLoading={false}
+            previewUrl={previewUrl}
+            onPreviewRefresh={() => setPreviewRev((n) => n + 1)}
+            showPollinator={false}
+            iconGrowCycle={0}
+            iconVersion={0}
+            iconSproutPulse={false}
+            columnClassName="flex w-full min-w-0 min-h-0 flex-1 flex-col gap-3"
+            dashboardPreview
+            previewCardDescription="Sample content until publish. Your Are.na channel replaces it after the first build."
+          />
         </div>
       </div>
     </main>
+  );
+}
+
+/* ------------------------------------------------------------------ parts */
+
+function AiUsageNote({
+  usage,
+  className,
+}: {
+  usage: { used: number; limit: number } | null;
+  className?: string;
+}) {
+  if (!usage) return null;
+  const left = Math.max(0, usage.limit - usage.used);
+  return (
+    <p className={`text-[11px] text-neutral-400 dark:text-neutral-500 ${className ?? ""}`}>
+      {left === 0
+        ? "No AI designs left today"
+        : `${left} of ${usage.limit} AI designs left today`}
+    </p>
+  );
+}
+
+function Composer({
+  value,
+  onChange,
+  onSubmit,
+  disabled,
+  placeholder,
+  rows,
+  autoFocus,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onSubmit: () => void;
+  disabled: boolean;
+  placeholder: string;
+  rows: number;
+  autoFocus?: boolean;
+}) {
+  const canSend = !disabled && value.trim().length > 0;
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canSend) onSubmit();
+      }}
+      className="relative rounded-xl border border-neutral-200 bg-white shadow-sm transition-colors focus-within:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-900 dark:focus-within:border-neutral-500"
+    >
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+            e.preventDefault();
+            if (canSend) onSubmit();
+          }
+        }}
+        rows={rows}
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className="block w-full resize-none bg-transparent px-4 py-3 pr-14 text-sm leading-relaxed outline-none placeholder:text-neutral-400 dark:placeholder:text-neutral-500"
+      />
+      <button
+        type="submit"
+        disabled={!canSend}
+        aria-label="Send"
+        className="absolute bottom-2.5 right-2.5 inline-flex size-8 items-center justify-center rounded-lg bg-neutral-900 text-white transition-opacity hover:bg-neutral-800 disabled:opacity-25 dark:bg-neutral-100 dark:text-neutral-950"
+      >
+        <ArrowUp className="size-4" aria-hidden />
+      </button>
+    </form>
+  );
+}
+
+function TemplateCard({
+  template,
+  onSelect,
+}: {
+  template: TemplateMeta;
+  onSelect: (id: string) => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(template.id)}
+      className="group overflow-hidden rounded-lg border border-neutral-200 text-left transition-colors hover:border-neutral-400 dark:border-neutral-800 dark:hover:border-neutral-600"
+    >
+      {/* Template rendered at desktop width (400%) and scaled to 25%. */}
+      <div className="relative aspect-[16/10] overflow-hidden border-b border-neutral-100 bg-white dark:border-neutral-800">
+        <iframe
+          src={`/api/templates/preview?template=${encodeURIComponent(template.id)}`}
+          title=""
+          aria-hidden
+          tabIndex={-1}
+          loading="lazy"
+          className="pointer-events-none absolute left-0 top-0 h-[400%] w-[400%] origin-top-left scale-25 border-0"
+        />
+      </div>
+      <div className="px-3 py-2.5">
+        <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+          {template.name}
+        </p>
+        <p className="mt-0.5 line-clamp-1 text-xs text-neutral-400 dark:text-neutral-500">
+          {template.description}
+        </p>
+      </div>
+    </button>
+  );
+}
+
+function Swatches({ theme }: { theme: AiTheme }) {
+  const entries = [
+    ["Background", theme.colors.background],
+    ["Text", theme.colors.text],
+    ["Accent", theme.colors.accent],
+    ["Border", theme.colors.border],
+  ] as const;
+  return (
+    <div className="flex shrink-0 -space-x-1">
+      {entries.map(([label, hex]) => (
+        <span
+          key={label}
+          title={`${label} ${hex}`}
+          className="size-5 rounded-full border border-neutral-200 dark:border-neutral-700"
+          style={{ backgroundColor: hex }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function fontLabel(token: string) {
+  return token.replace(/^gf:/, "");
+}
+
+function ChatBubble({ message }: { message: ChatMessage }) {
+  if (message.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <p className="max-w-[85%] rounded-2xl rounded-br-md bg-neutral-100 px-3.5 py-2 text-sm leading-relaxed text-neutral-900 dark:bg-neutral-800 dark:text-neutral-100">
+          {message.text}
+        </p>
+      </div>
+    );
+  }
+  if (message.role === "error") {
+    return <p className="text-sm text-red-500">{message.text}</p>;
+  }
+  const { theme } = message;
+  return (
+    <div className="space-y-2 text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
+      <p>{theme.notes ?? "Here's a direction. The preview is updated."}</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-neutral-400 dark:text-neutral-500">
+        <Swatches theme={theme} />
+        <span>
+          {fontLabel(theme.fonts.heading)} / {fontLabel(theme.fonts.body)}
+        </span>
+        {theme.customCss ? (
+          <details className="w-full">
+            <summary className="cursor-pointer hover:text-neutral-700 dark:hover:text-neutral-300">
+              Layout CSS ({theme.customCss.length} chars)
+            </summary>
+            <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-neutral-50 p-2 font-mono text-[10px] leading-relaxed text-neutral-600 dark:bg-neutral-900 dark:text-neutral-400">
+              {theme.customCss}
+            </pre>
+          </details>
+        ) : null}
+      </div>
+    </div>
   );
 }
