@@ -18,6 +18,9 @@ import {
   resolveSiteCustomCss,
 } from "@/lib/channel-styles";
 import { fontFamilyCSS, googleFontsLinkTag } from "@/lib/fonts";
+import { escapeCssForStyleTag, safeCssColor } from "@/lib/css-safety";
+import { isKnownTemplateSlug } from "@/lib/templates-manifest";
+import { userContentHtmlHeaders } from "@/lib/user-content-headers";
 import { prisma } from "@/lib/db";
 import { getRequestAuth } from "@/lib/request-auth";
 import { getArenaTokenForTemplateExamples } from "@/lib/template-example-token";
@@ -34,11 +37,6 @@ function escapeHtmlAttr(value: string): string {
     .replace(/&/g, "&amp;")
     .replace(/"/g, "&quot;")
     .replace(/</g, "&lt;");
-}
-
-/** Avoid breaking out of &lt;style&gt; when previewing unsaved CSS. */
-function stripUnsafeForStyleInjection(css: string): string {
-  return css.replace(/</g, "");
 }
 
 // Register helpers (keep in sync with src/lib/build.ts)
@@ -97,6 +95,19 @@ async function buildPreviewResponse(
     previewCustomCss,
   }: TemplatePreviewInput
 ): Promise<NextResponse> {
+  // Only render templates that exist on disk (no path traversal via `template`).
+  if (!(await isKnownTemplateSlug(template))) {
+    return NextResponse.json(
+      { error: `Template "${template}" not found` },
+      { status: 404 }
+    );
+  }
+  // Theme values are interpolated into CSS — drop anything that isn't a plain color value.
+  bg = safeCssColor(bg);
+  text = safeCssColor(text);
+  accent = safeCssColor(accent);
+  border = safeCssColor(border);
+
   const templateDir = path.join(process.cwd(), "templates", template);
 
   try {
@@ -187,12 +198,14 @@ async function buildPreviewResponse(
               channelCss
             );
             if (effectiveCss) {
-              ownerCustomCss = `<style id="tiny-garden-site-css">\n${effectiveCss}\n</style>`;
+              ownerCustomCss = `<style id="tiny-garden-site-css">\n${escapeCssForStyleTag(effectiveCss)}\n</style>`;
             }
           } catch {
             /* mock channel/blocks; preview still works */
           }
         }
+      }
+      if (site && auth && site.userId === auth.userId) {
         const origin = request.nextUrl.origin;
         const iconUrl = new URL(`/api/sites/${site.id}/icon`, origin).href;
         const pageUrl = request.nextUrl.toString();
@@ -233,7 +246,7 @@ async function buildPreviewResponse(
           const channelCss = extractChannelStylesCss(arenaBlocks);
           const effectiveCss = resolveSiteCustomCss(null, channelCss);
           if (effectiveCss) {
-            ownerCustomCss = `<style id="tiny-garden-site-css">\n${effectiveCss}\n</style>`;
+            ownerCustomCss = `<style id="tiny-garden-site-css">\n${escapeCssForStyleTag(effectiveCss)}\n</style>`;
           }
         } catch {
           /* keep mock */
@@ -247,7 +260,7 @@ async function buildPreviewResponse(
         previewCustomCss.length > MAX_PREVIEW_CUSTOM_CSS
           ? previewCustomCss.slice(0, MAX_PREVIEW_CUSTOM_CSS)
           : previewCustomCss;
-      const safe = stripUnsafeForStyleInjection(raw);
+      const safe = escapeCssForStyleTag(raw);
       previewInlineCss = `<style id="tiny-garden-preview-custom">\n${safe}\n</style>`;
     }
 
@@ -270,10 +283,10 @@ async function buildPreviewResponse(
     }
 
     return new NextResponse(html, {
-      headers: {
+      headers: userContentHtmlHeaders({
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "private, no-store",
-      },
+      }),
     });
   } catch {
     return NextResponse.json(

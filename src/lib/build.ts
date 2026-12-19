@@ -1,4 +1,5 @@
 import Handlebars from "handlebars";
+import { escapeCssForStyleTag, safeCssColor } from "./css-safety";
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
@@ -838,12 +839,15 @@ function applyStaticPageFinishes(
     out += opts.gardenFooter;
   }
   const themeInjection =
-    opts.themeFontLinks + (opts.themeOverrideCss ? `<style>${opts.themeOverrideCss}</style>\n` : "");
+    opts.themeFontLinks +
+    (opts.themeOverrideCss ? `<style>${escapeCssForStyleTag(opts.themeOverrideCss)}</style>\n` : "");
   if (themeInjection) {
     out = out.replace("</head>", `${themeInjection}</head>`);
   }
   if (opts.effectiveCustomCss) {
-    const siteCssInjection = `<style id="tiny-garden-site-css">\n${opts.effectiveCustomCss}\n</style>\n`;
+    // Site CSS can come from a channel's styles.css block (any channel collaborator) — never let it
+    // close the <style> element.
+    const siteCssInjection = `<style id="tiny-garden-site-css">\n${escapeCssForStyleTag(opts.effectiveCustomCss)}\n</style>\n`;
     if (out.includes("</head>")) {
       out = out.replace("</head>", `${siteCssInjection}</head>`);
     } else {
@@ -1162,7 +1166,8 @@ async function runBuild(siteId: string): Promise<string> {
       subdomain: site.subdomain,
       url: `${protocol}://${site.subdomain}.${siteDomain}`,
       template: site.template,
-      custom_css: effectiveCustomCss,
+      // Rendered raw inside <style> by several templates.
+      custom_css: escapeCssForStyleTag(effectiveCustomCss),
       built_at: new Date().toISOString(),
     },
   };
@@ -1193,10 +1198,21 @@ async function runBuild(siteId: string): Promise<string> {
   let themeOverrideCss = "";
   if (site.themeColors) {
     try {
-      const c = JSON.parse(site.themeColors);
-      themeOverrideCss += `:root { --color-bg: ${c.background}; --color-text: ${c.text}; --color-accent: ${c.accent}; --color-border: ${c.border}; }\n`;
-      themeOverrideCss += `body { background-color: ${c.background}; color: ${c.text}; }\n`;
-      themeOverrideCss += `a { color: ${c.accent}; }\n`;
+      const c = JSON.parse(site.themeColors) as Record<string, unknown>;
+      const bg = safeCssColor(c.background);
+      const text = safeCssColor(c.text);
+      const accent = safeCssColor(c.accent);
+      const border = safeCssColor(c.border);
+      const vars = [
+        bg && `--color-bg: ${bg};`,
+        text && `--color-text: ${text};`,
+        accent && `--color-accent: ${accent};`,
+        border && `--color-border: ${border};`,
+      ].filter(Boolean);
+      if (vars.length) themeOverrideCss += `:root { ${vars.join(" ")} }\n`;
+      const bodyDecl = [bg && `background-color: ${bg};`, text && `color: ${text};`].filter(Boolean);
+      if (bodyDecl.length) themeOverrideCss += `body { ${bodyDecl.join(" ")} }\n`;
+      if (accent) themeOverrideCss += `a { color: ${accent}; }\n`;
     } catch {}
   }
   let themeFontLinks = "";

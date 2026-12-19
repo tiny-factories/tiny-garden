@@ -3,6 +3,7 @@ import { readFile } from "fs/promises";
 import path from "path";
 
 import { BUILTIN_FONTS, GOOGLE_FONTS } from "./fonts";
+import { escapeCssForStyleTag } from "./css-safety";
 import {
   DEFAULT_THEME_COLORS,
   DEFAULT_THEME_FONTS,
@@ -68,12 +69,12 @@ function sanitizeCustomCss(raw: unknown): string | null {
   const t = raw.trim();
   if (!t) return null;
   if (t.length > MAX_CUSTOM_CSS_CHARS) {
-    return t.slice(0, MAX_CUSTOM_CSS_CHARS);
+    return escapeCssForStyleTag(t.slice(0, MAX_CUSTOM_CSS_CHARS));
   }
   if (/@import\b/i.test(t)) {
     return null;
   }
-  return t;
+  return escapeCssForStyleTag(t);
 }
 
 export function parseAiThemeJson(text: string): AiSiteThemeResult {

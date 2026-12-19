@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { SITE_CARD_GRID_CLASS } from "@/lib/site-card-grid";
 import { loadTemplatesFromDisk } from "@/lib/templates-manifest";
+import { USER_CONTENT_IFRAME_SANDBOX } from "@/lib/user-content-headers";
 
 export default async function TemplatesPage() {
   const rows = await loadTemplatesFromDisk();
@@ -41,6 +42,7 @@ export default async function TemplatesPage() {
                   <div className="aspect-[16/9] overflow-hidden relative">
                     <iframe
                       src={previewUrl}
+                      sandbox={USER_CONTENT_IFRAME_SANDBOX}
                       className="w-[200%] h-[200%] origin-top-left scale-50 pointer-events-none"
                       tabIndex={-1}
                       title={`Preview of ${t.name}`}

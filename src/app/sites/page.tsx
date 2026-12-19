@@ -10,6 +10,7 @@ import { SegmentedControl, Toolbar, type ViewMode } from "@/components/toolbar";
 import { SitesPageSkeleton } from "@/components/sites-dashboard-skeletons";
 import { Button } from "@/components/button";
 import { SITE_CARD_GRID_CLASS } from "@/lib/site-card-grid";
+import { USER_CONTENT_IFRAME_SANDBOX } from "@/lib/user-content-headers";
 
 const SITES_VIEW_MODE_KEY = "tinygarden:sites-view-mode";
 const SITES_LIST_SCOPE_KEY = "tinygarden:sites-list-scope";
@@ -851,6 +852,7 @@ export default function SitesPage() {
                           <div className="aspect-[16/9] overflow-hidden relative">
                             <iframe
                               src={`https://${site.subdomain}.${siteDomain}`}
+                              sandbox={USER_CONTENT_IFRAME_SANDBOX}
                               className="w-[200%] h-[200%] origin-top-left scale-50 pointer-events-none"
                               tabIndex={-1}
                               title={`Preview of ${site.channelTitle}`}
