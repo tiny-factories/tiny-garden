@@ -12,6 +12,7 @@ import { Button } from "@/components/button";
 import { SITES_GRID_CLASS } from "@/lib/site-card-grid";
 import { describeBuildError } from "@/lib/build-error-display";
 import { BuildIssueNotice } from "@/components/build-issue-notice";
+import { USER_CONTENT_IFRAME_SANDBOX } from "@/lib/user-content-headers";
 
 import { SITES_VIEW_MODE_KEY } from "@/lib/sites-view-mode";
 
@@ -914,6 +915,7 @@ export default function SitesPage() {
                           <div className="aspect-[16/9] overflow-hidden relative">
                             <iframe
                               src={`https://${site.subdomain}.${siteDomain}`}
+                              sandbox={USER_CONTENT_IFRAME_SANDBOX}
                               className="w-[200%] h-[200%] origin-top-left scale-50 pointer-events-none"
                               tabIndex={-1}
                               title={`Preview of ${site.channelTitle}`}

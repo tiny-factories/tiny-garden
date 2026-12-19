@@ -4,37 +4,39 @@ import {
   SESSION_COOKIE_NAME,
 } from "@/lib/session-crypto";
 import { sessionCookieBaseOptions } from "@/lib/session-cookie-options";
+import {
+  configuredSiteDomain,
+  isAppHostname,
+  requestHostname,
+  wildcardSiteSubdomain,
+} from "@/lib/hosts";
+import { USER_CONTENT_SANDBOX_CSP } from "@/lib/user-content-headers";
 
-/**
- * Wildcard hosts that serve generated static sites (e.g. channel.tiny.garden, channel.localhost).
- * `*.localhost` is supported in modern browsers for local multi-tenant testing without /etc/hosts.
- */
-function wildcardSiteSubdomain(hostname: string, siteDomain: string): string | null {
-  if (
-    hostname.endsWith(`.${siteDomain}`) &&
-    hostname !== siteDomain &&
-    hostname !== `www.${siteDomain}`
-  ) {
-    const sub = hostname.slice(0, -(`.${siteDomain}`).length);
-    return sub || null;
+/** App-origin paths whose response body is user-generated HTML. */
+const USER_HTML_PATH = /^\/api\/(serve\/|templates\/preview|sites\/[^/]+\/preview)/;
+
+/** Security headers for app-origin responses (pages + API). */
+function withAppSecurityHeaders(res: NextResponse, pathname: string): NextResponse {
+  res.headers.set("X-Content-Type-Options", "nosniff");
+  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  // Clickjacking: only the app itself may frame app pages (e.g. preview iframes).
+  res.headers.set("X-Frame-Options", "SAMEORIGIN");
+  if (USER_HTML_PATH.test(pathname)) {
+    // Same policy the route sets, so whichever header wins the sandbox is kept.
+    res.headers.set("Content-Security-Policy", `${USER_CONTENT_SANDBOX_CSP}; frame-ancestors 'self'`);
+  } else if (pathname !== "/api/asset") {
+    // /api/asset sets its own CSP per content type.
+    res.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
   }
-  if (hostname.endsWith(".localhost") && hostname !== "localhost") {
-    const sub = hostname.replace(/\.localhost$/i, "");
-    if (sub && sub.toLowerCase() !== "www") return sub;
+  if (process.env.NODE_ENV === "production") {
+    res.headers.set("Strict-Transport-Security", "max-age=63072000");
   }
-  return null;
+  return res;
 }
 
 export function middleware(req: NextRequest) {
-  const rawHost = (req.headers.get("x-forwarded-host") || req.headers.get("host") || "").toLowerCase();
-  const host = rawHost.split(",")[0].trim();
-  const hostname = host.split(":")[0] || host;
-  const siteDomain = (process.env.NEXT_PUBLIC_SITE_DOMAIN || "tiny.garden")
-    .toLowerCase()
-    .replace(/^https?:\/\//, "")
-    .split("/")[0];
-  const vercelUrl = (process.env.VERCEL_URL || "").toLowerCase().split(":")[0];
-  const isVercelDeploymentHost = hostname.endsWith(".vercel.app") || (vercelUrl ? hostname === vercelUrl : false);
+  const hostname = requestHostname(req.headers);
+  const siteDomain = configuredSiteDomain();
 
   if (process.env.NODE_ENV === "production" && req.nextUrl.pathname.startsWith("/dev")) {
     return new NextResponse(null, { status: 404 });
@@ -43,11 +45,13 @@ export function middleware(req: NextRequest) {
   const pathname = req.nextUrl.pathname;
   const siteSub = wildcardSiteSubdomain(hostname, siteDomain);
 
-  // Subdomain / *.localhost static sites: rewrite to the serve handler, but let real App Router
-  // API routes through (otherwise /api/account etc. are mis-handled as static paths → 404).
+  // Subdomain / *.localhost static sites: rewrite to the serve handler. The app API is NOT
+  // reachable on site hosts (user-controlled script runs there) — only the asset proxy, which
+  // generated pages reference.
   if (siteSub) {
     if (pathname.startsWith("/api/")) {
-      return NextResponse.next();
+      if (pathname === "/api/asset") return NextResponse.next();
+      return new NextResponse(null, { status: 404 });
     }
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set("x-tiny-garden-site-path", pathname);
@@ -58,12 +62,7 @@ export function middleware(req: NextRequest) {
   }
 
   // Check if this is the main app domain
-  const isAppDomain =
-    hostname === siteDomain ||
-    hostname === `www.${siteDomain}` ||
-    hostname.startsWith("localhost") ||
-    hostname.startsWith("127.0.0.1") ||
-    isVercelDeploymentHost;
+  const isAppDomain = isAppHostname(hostname, siteDomain);
 
   // If not the app domain and not a subdomain, treat as custom domain
   if (!isAppDomain) {
@@ -97,10 +96,10 @@ export function middleware(req: NextRequest) {
         maxAge: 0,
       });
     }
-    return login;
+    return withAppSecurityHeaders(login, pathname);
   }
 
-  return NextResponse.next();
+  return withAppSecurityHeaders(NextResponse.next(), pathname);
 }
 
 export const config = {

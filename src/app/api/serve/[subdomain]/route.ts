@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/db";
+import { servedSiteSecurityHeaders } from "@/lib/user-content-headers";
 import {
   blobUrlForSiblingSiteFile,
   filenameFromServePath,
@@ -48,6 +49,7 @@ export async function GET(
     const html = await res.text();
     return new NextResponse(html, {
       headers: {
+        ...servedSiteSecurityHeaders(req.headers),
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=300",
       },
@@ -79,6 +81,7 @@ export async function GET(
 
     return new NextResponse(content, {
       headers: {
+        ...servedSiteSecurityHeaders(req.headers),
         "Content-Type": contentTypes[ext] || "application/octet-stream",
         "Cache-Control": "public, max-age=300",
       },

@@ -4,6 +4,7 @@ import path from "path";
 import { prisma } from "@/lib/db";
 import { getRequestAuth } from "@/lib/request-auth";
 import { blobUrlForSiblingSiteFile } from "@/lib/site-static-html";
+import { userContentHtmlHeaders } from "@/lib/user-content-headers";
 
 const PREVIEW_HTML_FILES = /^(index\.html|block-\d+\.html)$/;
 
@@ -69,6 +70,7 @@ export async function GET(
     const html = await res.text();
     return new NextResponse(html, {
       headers: {
+        ...userContentHtmlHeaders(),
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "private, no-store",
       },
@@ -107,6 +109,7 @@ export async function GET(
 
     return new NextResponse(content, {
       headers: {
+        ...userContentHtmlHeaders(),
         "Content-Type": contentTypes[ext] || "application/octet-stream",
         "Cache-Control": "private, no-store",
       },

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import { templateDisplayNameFallback } from "@/lib/template-display-name-fallback";
+import { USER_CONTENT_IFRAME_SANDBOX } from "@/lib/user-content-headers";
 
 export type FeaturedSiteForGallery = {
   id: string;
@@ -208,6 +209,7 @@ export function FeaturedSitesGallery({
                   <iframe
                     key={activeSubdomain}
                     src={`/api/serve/${activeSubdomain}`}
+                    sandbox={USER_CONTENT_IFRAME_SANDBOX}
                     className="pointer-events-none absolute inset-0 h-[200%] w-[200%] origin-top-left scale-50"
                     title={`Live preview: ${activeChannelTitle}`}
                     loading="lazy"
