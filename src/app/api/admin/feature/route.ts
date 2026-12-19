@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/db";
@@ -60,6 +61,8 @@ export async function POST(req: NextRequest) {
     where: { id: siteId },
     data: { featured },
   });
+  // Landing page is ISR — show the change now rather than after the revalidate window.
+  revalidatePath("/");
 
   return NextResponse.json({
     id: site.id,

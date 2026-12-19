@@ -3,7 +3,7 @@ import { escapeCssForStyleTag, safeCssColor } from "./css-safety";
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import { put } from "@vercel/blob";
+import { list, put } from "@vercel/blob";
 import { ArenaClient, ArenaBlock, ArenaChannel, arenaPlainText } from "./arena";
 import {
   extractChannelStylesCss,
@@ -21,6 +21,8 @@ import { fontFamilyCSS, googleFontsLinkTag } from "./fonts";
 import { generatePlantSVG, generatePlantDataURI, seedFromSubdomain } from "./garden-icon";
 import { isKnownTemplateSlug } from "./templates-manifest";
 import { registerFeatureRequestHandlebarsHelpers } from "./feature-request-status";
+import { purgeSiteCache } from "./site-cache";
+import { IMG_DIMS_CSS, registerImageHelpers } from "./template-image-helpers";
 import {
   enrichFeatureRequestSiteData,
   registerFeatureRequestRowHelpers,
@@ -162,6 +164,30 @@ async function downloadAndUploadAsset(
   }
 }
 
+/**
+ * Assets already mirrored for this site, keyed by URL hash (the blob filename stem).
+ * Lets rebuilds skip re-downloading/re-uploading unchanged images.
+ */
+async function listMirroredAssets(blobPath: string, blobToken: string): Promise<Map<string, string>> {
+  const byHash = new Map<string, string>();
+  let cursor: string | undefined;
+  try {
+    do {
+      const page = await list({ prefix: `${blobPath}/`, cursor, limit: 1000, token: blobToken });
+      for (const b of page.blobs) {
+        const file = b.pathname.slice(b.pathname.lastIndexOf("/") + 1);
+        const stem = file.includes(".") ? file.slice(0, file.lastIndexOf(".")) : file;
+        byHash.set(stem, b.url);
+      }
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+  } catch (err) {
+    // Listing is an optimisation only — fall back to mirroring everything.
+    console.warn(`[build/assets] list failed prefix=${blobPath}`, err);
+  }
+  return byHash;
+}
+
 async function processAssets(
   blocks: TemplateBlock[],
   avatarUrl: string,
@@ -195,8 +221,15 @@ async function processAssets(
   // Include avatar
   if (avatarUrl) urls.push(avatarUrl);
 
-  // Deduplicate
-  const unique = [...new Set(urls.filter(Boolean))];
+  // Deduplicate, then reuse anything mirrored by a previous build.
+  const deduped = [...new Set(urls.filter(Boolean))];
+  const mirrored = await listMirroredAssets(blobPath, blobToken);
+  const unique: string[] = [];
+  for (const url of deduped) {
+    const existing = mirrored.get(hashUrl(url));
+    if (existing) assetMap.set(url, existing);
+    else unique.push(url);
+  }
 
   // Download and upload in small batches to cap peak memory (serverless ~1GB).
   for (let i = 0; i < unique.length; i += 5) {
@@ -211,24 +244,40 @@ async function processAssets(
     });
   }
 
-  if (logSite && (Object.keys(attachmentSkipReasons).length > 0 || unique.length > 0)) {
+  if (logSite && (Object.keys(attachmentSkipReasons).length > 0 || deduped.length > 0)) {
     console.info(
-      `[build/assets] site=${logSite} phase=summary source_urls=${unique.length} mirrored_to_blob=${assetMap.size} attachment_mirror_skips=${JSON.stringify(attachmentSkipReasons)}`
+      `[build/assets] site=${logSite} phase=summary source_urls=${deduped.length} reused=${deduped.length - unique.length} mirrored_to_blob=${assetMap.size} attachment_mirror_skips=${JSON.stringify(attachmentSkipReasons)}`
     );
   }
 
   return assetMap;
 }
 
+/** Compiled once per asset map; reused for index.html and every block page. */
+const rewriteCache = new WeakMap<AssetMap, { re: RegExp; lookup: Map<string, string> } | null>();
+
 function rewriteUrls(html: string, assetMap: AssetMap, appUrl: string): string {
-  let result = html;
-  for (const [original, blobUrl] of assetMap) {
-    // Use asset proxy route so URLs never expire
-    const proxyUrl = `${appUrl}/api/asset?url=${encodeURIComponent(blobUrl)}`;
-    const escaped = original.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    result = result.replace(new RegExp(escaped, "g"), proxyUrl);
+  let compiled = rewriteCache.get(assetMap);
+  if (compiled === undefined) {
+    if (assetMap.size === 0) {
+      compiled = null;
+    } else {
+      const lookup = new Map<string, string>();
+      for (const [original, blobUrl] of assetMap) {
+        // Use asset proxy route so URLs never expire
+        lookup.set(original, `${appUrl}/api/asset?url=${encodeURIComponent(blobUrl)}`);
+      }
+      // Longest first so a URL that prefixes another never wins the alternation.
+      const alternatives = [...lookup.keys()]
+        .sort((a, b) => b.length - a.length)
+        .map((u) => u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      compiled = { re: new RegExp(alternatives.join("|"), "g"), lookup };
+    }
+    rewriteCache.set(assetMap, compiled);
   }
-  return result;
+  if (!compiled) return html;
+  // One pass over the HTML instead of one full scan per asset.
+  return html.replace(compiled.re, (m) => compiled!.lookup.get(m) ?? m);
 }
 
 export interface SiteData {
@@ -834,7 +883,10 @@ function applyStaticPageFinishes(
       `<style>${opts.styleContent}</style>`
     );
   }
-  out = out.replace("</head>", `<link rel="icon" type="image/svg+xml" href="${opts.faviconURI}">\n</head>`);
+  out = out.replace(
+    "</head>",
+    `<link rel="icon" type="image/svg+xml" href="${opts.faviconURI}">\n${IMG_DIMS_CSS}\n</head>`
+  );
   if (out.includes("</body>")) {
     out = out.replace("</body>", `${opts.gardenFooter}\n</body>`);
   } else {
@@ -857,6 +909,54 @@ function applyStaticPageFinishes(
     }
   }
   return out;
+}
+
+const BLOCK_PAGE_UPLOAD_CONCURRENCY = 8;
+
+/** Render one static page per block, then upload/write them in small concurrent batches. */
+async function writeBlockPages(
+  params: {
+    siteData: SiteData;
+    styleContent: string;
+    assetMap: AssetMap;
+    appUrl: string;
+    blobToken: string | undefined;
+    blobSitePrefix: string;
+    outputDir: string | null;
+  },
+  pageTemplate: HandlebarsTemplateDelegate,
+  partials: Record<string, HandlebarsTemplateDelegate>,
+  finishOpts: Parameters<typeof applyStaticPageFinishes>[1]
+): Promise<void> {
+  const pages = params.siteData.blocks.map((block) => {
+    let pageHtml = pageTemplate(
+      { ...params.siteData, block, styles: params.styleContent },
+      { partials }
+    );
+    pageHtml = applyStaticPageFinishes(pageHtml, finishOpts);
+    if (params.assetMap.size > 0) {
+      pageHtml = rewriteUrls(pageHtml, params.assetMap, params.appUrl);
+    }
+    return { filename: `block-${block.id}.html`, html: pageHtml };
+  });
+  for (let i = 0; i < pages.length; i += BLOCK_PAGE_UPLOAD_CONCURRENCY) {
+    await Promise.all(
+      pages.slice(i, i + BLOCK_PAGE_UPLOAD_CONCURRENCY).map(async ({ filename, html }) => {
+        if (params.blobToken) {
+          await put(`${params.blobSitePrefix}/${filename}`, html, {
+            access: "private",
+            contentType: "text/html",
+            addRandomSuffix: false,
+            allowOverwrite: true,
+            token: params.blobToken,
+          });
+        }
+        if (params.outputDir) {
+          await fs.writeFile(path.join(params.outputDir, filename), html);
+        }
+      })
+    );
+  }
 }
 
 async function emitDirectoryBlockPages(params: {
@@ -891,29 +991,7 @@ async function emitDirectoryBlockPages(params: {
     themeOverrideCss: params.themeOverrideCss,
     effectiveCustomCss: params.effectiveCustomCss,
   };
-  for (const block of params.siteData.blocks) {
-    let pageHtml = pageTemplate(
-      { ...params.siteData, block, styles: params.styleContent },
-      { partials }
-    );
-    pageHtml = applyStaticPageFinishes(pageHtml, finishOpts);
-    if (params.assetMap.size > 0) {
-      pageHtml = rewriteUrls(pageHtml, params.assetMap, params.appUrl);
-    }
-    const filename = `block-${block.id}.html`;
-    if (params.blobToken) {
-      await put(`${params.blobSitePrefix}/${filename}`, pageHtml, {
-        access: "private",
-        contentType: "text/html",
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        token: params.blobToken,
-      });
-    }
-    if (params.outputDir) {
-      await fs.writeFile(path.join(params.outputDir, filename), pageHtml);
-    }
-  }
+  await writeBlockPages(params, pageTemplate, partials, finishOpts);
 }
 
 async function emitFeatureRequestsBlockPages(params: {
@@ -948,35 +1026,14 @@ async function emitFeatureRequestsBlockPages(params: {
     themeOverrideCss: params.themeOverrideCss,
     effectiveCustomCss: params.effectiveCustomCss,
   };
-  for (const block of params.siteData.blocks) {
-    let pageHtml = pageTemplate(
-      { ...params.siteData, block, styles: params.styleContent },
-      { partials }
-    );
-    pageHtml = applyStaticPageFinishes(pageHtml, finishOpts);
-    if (params.assetMap.size > 0) {
-      pageHtml = rewriteUrls(pageHtml, params.assetMap, params.appUrl);
-    }
-    const filename = `block-${block.id}.html`;
-    if (params.blobToken) {
-      await put(`${params.blobSitePrefix}/${filename}`, pageHtml, {
-        access: "private",
-        contentType: "text/html",
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        token: params.blobToken,
-      });
-    }
-    if (params.outputDir) {
-      await fs.writeFile(path.join(params.outputDir, filename), pageHtml);
-    }
-  }
+  await writeBlockPages(params, pageTemplate, partials, finishOpts);
 }
 
 Handlebars.registerHelper("eq", (a: unknown, b: unknown) => a === b);
 Handlebars.registerHelper("gt", (a: unknown, b: unknown) => Number(a) > Number(b));
 registerFeatureRequestHandlebarsHelpers(Handlebars);
 registerFeatureRequestRowHelpers(Handlebars);
+registerImageHelpers(Handlebars);
 
 /**
  * When Are.na omits image pixel dimensions, photography layout falls back to this cycle
@@ -1131,9 +1188,16 @@ Handlebars.registerHelper("directoryChildHref", function (this: TemplateBlock) {
   return directoryChildHref(this);
 });
 
-export async function buildSite(siteId: string): Promise<string> {
+export interface BuildSiteOptions {
+  /** Channel already fetched by the caller (cron checks staleness first) — skips a refetch. */
+  prefetchedChannel?: ArenaChannel;
+  /** Cap on Are.na 429 back-off for batch callers. */
+  maxRateLimitWaitMs?: number;
+}
+
+export async function buildSite(siteId: string, opts: BuildSiteOptions = {}): Promise<string> {
   try {
-    return await runBuild(siteId);
+    return await runBuild(siteId, opts);
   } catch (error) {
     const status = arenaStatusFromError(error);
     const code = buildErrorCodeForArenaStatus(status);
@@ -1148,14 +1212,16 @@ export async function buildSite(siteId: string): Promise<string> {
   }
 }
 
-async function runBuild(siteId: string): Promise<string> {
+async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<string> {
   const site = await prisma.site.findUniqueOrThrow({
     where: { id: siteId },
     include: { user: true },
   });
 
-  const client = new ArenaClient(site.user.arenaToken);
-  const channel = await client.getChannel(site.channelSlug);
+  const client = new ArenaClient(site.user.arenaToken, {
+    maxRateLimitWaitMs: opts.maxRateLimitWaitMs,
+  });
+  const channel = opts.prefetchedChannel ?? (await client.getChannel(site.channelSlug));
   const blocks = await client.getAllChannelBlocks(site.channelSlug);
   const channelCss = extractChannelStylesCss(blocks);
   const effectiveCustomCss = resolveSiteCustomCss(site.customCss, channelCss);
@@ -1341,6 +1407,8 @@ async function runBuild(siteId: string): Promise<string> {
         lastBuildError: null,
       },
     });
+    // New HTML is in Blob — drop the CDN's cached copy.
+    await purgeSiteCache(site.subdomain);
 
     return blob.url;
   } else {

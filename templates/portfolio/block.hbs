@@ -1,7 +1,7 @@
 <section class="portfolio-block portfolio-block--{{type}}">
   {{#if (eq type "image")}}
     <figure class="portfolio-figure">
-      <img src="{{image.original}}" alt="{{title}}" loading="lazy">
+      <img src="{{image.original}}"{{imgDims}} alt="{{title}}" loading="lazy">
       {{#if title}}
         <figcaption class="portfolio-caption">{{title}}</figcaption>
       {{/if}}

@@ -1,12 +1,12 @@
 {{#if (eq type "image")}}
   <div class="gallery-item gallery-item--image">
     <button type="button" class="gallery-tile">
-      <img src="{{image.display}}" alt="{{title}}" loading="lazy">
+      <img src="{{image.display}}"{{imgDims}} alt="{{title}}" loading="lazy">
     </button>
     <template class="gallery-detail-template">
       <div class="gallery-detail-split">
         <figure class="gallery-detail-figure">
-          <img src="{{#if image.large}}{{image.large}}{{else}}{{image.display}}{{/if}}" alt="{{title}}" loading="lazy" tabindex="-1">
+          <img src="{{#if image.large}}{{image.large}}{{else}}{{image.display}}{{/if}}"{{imgDims}} alt="{{title}}" loading="lazy" tabindex="-1">
         </figure>
         <aside class="gallery-detail-aside">
           {{#if title}}

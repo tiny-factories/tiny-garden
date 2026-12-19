@@ -25,6 +25,7 @@ vi.mock("@/lib/db", () => ({
 }));
 vi.mock("@/lib/template-example-token", () => ({
   getArenaTokenForTemplateExamples: vi.fn(async () => null),
+  TEMPLATE_EXAMPLES_CACHE_TAG: "template-examples",
 }));
 
 const { GET } = await import("@/app/api/templates/preview/route");

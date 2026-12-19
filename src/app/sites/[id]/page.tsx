@@ -6,7 +6,7 @@ import Link from "next/link";
 import { ArrowBigLeft, ChevronDown } from "lucide-react";
 import { track } from "@/lib/track";
 import { SearchInput } from "@/components/search-input";
-import { IdeTextEditor } from "@/components/ide-text-editor";
+
 import { ThemeTokensPillEditor } from "@/components/theme-tokens-pill-editor";
 import { SegmentedControl } from "@/components/toolbar";
 import { SiteChannelSettingsCard } from "@/components/site-channel-settings-card";
@@ -24,6 +24,13 @@ import {
   type ThemeColors,
   type ThemeFonts,
 } from "@/lib/theme-css-tokens";
+import dynamic from "next/dynamic";
+
+// CodeMirror is ~150 KB; load it only when an editor actually renders.
+const IdeTextEditor = dynamic(
+  () => import("@/components/ide-text-editor").then((m) => m.IdeTextEditor),
+  { ssr: false, loading: () => <div className="min-h-[12rem] rounded border border-neutral-200 dark:border-neutral-800" aria-busy="true" /> }
+);
 
 interface Site {
   id: string;

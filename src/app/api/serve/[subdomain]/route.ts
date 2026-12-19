@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/db";
 import { servedSiteSecurityHeaders } from "@/lib/user-content-headers";
+import { SITE_CACHE_CONTROL, tagSiteResponse } from "@/lib/site-cache";
 import {
   blobUrlForSiblingSiteFile,
   filenameFromServePath,
@@ -44,14 +45,17 @@ export async function GET(
     const res = await fetch(targetUrl, {
       headers: blobToken ? { Authorization: `Bearer ${blobToken}` } : {},
     });
-    if (!res.ok) return new NextResponse("Not found", { status: 404 });
+    if (!res.ok || !res.body) return new NextResponse("Not found", { status: 404 });
 
-    const html = await res.text();
-    return new NextResponse(html, {
+    // Cached at the CDN and purged by tag when the site is rebuilt/unpublished/deleted.
+    await tagSiteResponse(subdomain);
+    const etag = res.headers.get("etag");
+    return new NextResponse(res.body, {
       headers: {
         ...servedSiteSecurityHeaders(req.headers),
         "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": "public, max-age=300",
+        "Cache-Control": SITE_CACHE_CONTROL,
+        ...(etag ? { ETag: etag } : {}),
       },
     });
   }

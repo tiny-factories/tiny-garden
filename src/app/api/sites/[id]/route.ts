@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse, after } from "next/server";
 import { ArenaClient } from "@/lib/arena";
 import { buildSite } from "@/lib/build";
@@ -6,6 +7,7 @@ import { isKnownTemplateSlug } from "@/lib/templates-manifest";
 import { getRequestAuth } from "@/lib/request-auth";
 import { guardAndRecordBuild } from "@/lib/build-limits";
 import { cleanupSiteResources } from "@/lib/site-cleanup";
+import { purgeSiteCache } from "@/lib/site-cache";
 
 export const maxDuration = 120;
 
@@ -105,6 +107,10 @@ export async function PATCH(
     where: { id },
     data,
   });
+  if (typeof data.published === "boolean" && data.published !== site.published) {
+    await purgeSiteCache(site.subdomain, { hard: !data.published });
+    if (site.featured) revalidatePath("/");
+  }
 
   if (channelChanged) {
     const buildGuard = await guardAndRecordBuild({

@@ -3,6 +3,7 @@ import Stripe from "stripe";
 import { prisma } from "@/lib/db";
 import { removeDomainFromVercel } from "@/lib/vercel";
 import { sendUmamiServerEvent } from "@/lib/umami-server";
+import { purgeSiteCache } from "@/lib/site-cache";
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY!);
@@ -95,6 +96,7 @@ export async function POST(req: NextRequest) {
       for (const site of sitesWithDomains) {
         if (site.customDomain) {
           await removeDomainFromVercel(site.customDomain).catch(() => {});
+          await purgeSiteCache(site.subdomain, { hard: true });
         }
       }
       if (sitesWithDomains.length > 0) {

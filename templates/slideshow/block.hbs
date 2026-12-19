@@ -1,6 +1,6 @@
 {{#if (eq type "image")}}
   <div class="sv-slide-content sv-slide-content--image">
-    <img src="{{image.original}}" alt="{{title}}" loading="lazy">
+    <img src="{{image.original}}"{{imgDims}} alt="{{title}}" loading="lazy">
     {{#if title}}<div class="sv-slide-caption">{{title}}</div>{{/if}}
   </div>
 {{/if}}
@@ -14,7 +14,7 @@
 {{#if (eq type "link")}}
   <div class="sv-slide-content sv-slide-content--link">
     {{#if image.display}}
-      <img src="{{image.display}}" alt="" loading="lazy">
+      <img src="{{image.display}}"{{imgDims}} alt="" loading="lazy">
     {{/if}}
     <div class="sv-slide-caption">
       <a href="{{link.url}}" target="_blank" rel="noopener">{{link.title}}</a>
@@ -46,7 +46,7 @@
       {{/if}}
     {{else}}
       {{#if image.display}}
-        <img src="{{image.display}}" alt="{{attachment.alt_text}}" loading="lazy">
+        <img src="{{image.display}}"{{imgDims}} alt="{{attachment.alt_text}}" loading="lazy">
       {{/if}}
     {{/if}}
     <a href="{{attachment.url}}" class="sv-slide-attachment" download>

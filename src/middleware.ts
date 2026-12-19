@@ -13,7 +13,7 @@ import {
 import { USER_CONTENT_SANDBOX_CSP } from "@/lib/user-content-headers";
 
 /** App-origin paths whose response body is user-generated HTML. */
-const USER_HTML_PATH = /^\/api\/(serve\/|templates\/preview|sites\/[^/]+\/preview)/;
+const USER_HTML_PATH = /^\/api\/(templates\/preview|sites\/[^/]+\/preview)/;
 
 /** Security headers for app-origin responses (pages + API). */
 function withAppSecurityHeaders(res: NextResponse, pathname: string): NextResponse {
@@ -119,6 +119,12 @@ export function middleware(req: NextRequest) {
     );
   }
 
+  // Generated sites are only served on their own hosts. On the app host this path would put
+  // user HTML on the app origin (and share a CDN cache entry with the site host's response).
+  if (pathname.startsWith("/api/serve/")) {
+    return withAppSecurityHeaders(new NextResponse("Not found", { status: 404 }), pathname);
+  }
+
   // Protect dashboard routes — require a decryptable session (not just cookie presence).
   const isProtected =
     req.nextUrl.pathname.startsWith("/sites") ||
@@ -126,8 +132,9 @@ export function middleware(req: NextRequest) {
     req.nextUrl.pathname.startsWith("/account") ||
     req.nextUrl.pathname.startsWith("/admin");
 
-  const rawSession = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const session = parseSessionCookie(rawSession);
+  // Only decrypt the session where it gates access (saves work on every other request).
+  const rawSession = isProtected ? req.cookies.get(SESSION_COOKIE_NAME)?.value : undefined;
+  const session = isProtected ? parseSessionCookie(rawSession) : null;
 
   if (isProtected && !session) {
     const login = NextResponse.redirect(new URL("/login", req.url));
@@ -148,6 +155,9 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  // Skip Next internals and static image/font files (no host routing or auth needed).
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$).*)",
+  ],
   runtime: "nodejs",
 };

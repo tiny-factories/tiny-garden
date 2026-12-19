@@ -36,7 +36,8 @@ function assetResponseHeaders(upstreamType: string): Record<string, string> {
   const type = upstreamType.split(";")[0].trim().toLowerCase();
   const base: Record<string, string> = {
     "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "public, max-age=31536000, immutable",
+    // Content-addressed blob paths never change: cache everywhere, forever.
+    "Cache-Control": "public, max-age=31536000, s-maxage=31536000, immutable",
   };
   if (type === "application/pdf") {
     return { ...base, "Content-Type": "application/pdf" };

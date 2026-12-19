@@ -17,6 +17,16 @@ export interface TemplateListItem {
  * Used by /api/templates, the /templates preview page, and validation on site create/update.
  */
 export async function loadTemplatesFromDisk(): Promise<TemplateListItem[]> {
+  // The template set is fixed per deploy: read ~20 meta.json files once per instance.
+  // Dev re-reads every call so new template folders show up without a restart.
+  if (process.env.NODE_ENV !== "production") return readTemplatesFromDisk();
+  manifestPromise ??= readTemplatesFromDisk();
+  return manifestPromise;
+}
+
+let manifestPromise: Promise<TemplateListItem[]> | undefined;
+
+async function readTemplatesFromDisk(): Promise<TemplateListItem[]> {
   const templatesDir = path.join(process.cwd(), "templates");
 
   try {
