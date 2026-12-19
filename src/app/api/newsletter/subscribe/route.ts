@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { NEWSLETTER_TAG } from "@/lib/newsletter";
+import { getSession } from "@/lib/session";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 /**
  * Proxies Buttondown embed-subscribe from the server so:
@@ -11,6 +13,18 @@ import { NEWSLETTER_TAG } from "@/lib/newsletter";
  * called automatically during OAuth sign-up / sign-in.
  */
 export async function POST(req: Request) {
+  // Only signed-in users opt in from /account — don't expose an open subscribe relay.
+  const session = await getSession();
+  if (!session) {
+    return NextResponse.json({ ok: false, error: "Sign in to subscribe." }, { status: 401 });
+  }
+  if (!rateLimit(`newsletter:${session.userId}:${clientIp(req.headers)}`, 5, 10 * 60_000)) {
+    return NextResponse.json(
+      { ok: false, error: "Too many attempts. Try again in a few minutes." },
+      { status: 429 }
+    );
+  }
+
   const publication = process.env.NEXT_PUBLIC_BUTTONDOWN_USER?.trim();
   if (!publication) {
     return NextResponse.json(

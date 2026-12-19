@@ -2,9 +2,10 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { ArenaClient } from "@/lib/arena";
 import { buildSite } from "@/lib/build";
 import { prisma } from "@/lib/db";
-import { removeDomainFromVercel } from "@/lib/vercel";
 import { isKnownTemplateSlug } from "@/lib/templates-manifest";
 import { getRequestAuth } from "@/lib/request-auth";
+import { guardAndRecordBuild } from "@/lib/build-limits";
+import { cleanupSiteResources } from "@/lib/site-cleanup";
 
 export const maxDuration = 120;
 
@@ -22,15 +23,21 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const site = await prisma.site.findUnique({ where: { id } });
+  const site = await prisma.site.findUnique({
+    where: { id },
+    include: { user: { select: { arenaUsername: true } } },
+  });
   if (!site || site.userId !== auth.userId) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  // Clean up custom domain from Vercel if set
-  if (site.customDomain) {
-    await removeDomainFromVercel(site.customDomain).catch(() => {});
-  }
+  // Custom domain on Vercel, built HTML/assets in Blob, local generated/ output
+  await cleanupSiteResources({
+    subdomain: site.subdomain,
+    customDomain: site.customDomain,
+    // Build writes blobs under the DB username (it may differ from the session's).
+    arenaUsername: site.user.arenaUsername,
+  });
 
   await prisma.site.delete({ where: { id } });
   return NextResponse.json({ success: true });
@@ -97,6 +104,17 @@ export async function PATCH(
   });
 
   if (channelChanged) {
+    const buildGuard = await guardAndRecordBuild({
+      siteId: id,
+      userId: auth.userId,
+      trigger: auth.method === "token" ? "cli_channel_change" : "web_channel_change",
+    });
+    if (!buildGuard.allowed) {
+      return NextResponse.json({
+        ...updated,
+        buildSkipped: { code: buildGuard.code, message: buildGuard.message },
+      });
+    }
     after(() =>
       buildSite(id).catch((err) => {
         console.error("Rebuild after channel change failed", id, err);

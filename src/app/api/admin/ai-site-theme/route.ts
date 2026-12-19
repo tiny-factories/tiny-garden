@@ -10,7 +10,8 @@ const MAX_PROMPT_LEN = 6000;
 
 export async function POST(req: NextRequest) {
   const auth = await getRequestAuth(req);
-  if (!auth) {
+  // Admin actions require a browser session; personal API tokens (CLI) never carry admin rights.
+  if (!auth || auth.method !== "session") {
     return NextResponse.json(
       { error: "Unauthorized", code: "unauthorized" },
       { status: 401 }

@@ -1,6 +1,8 @@
 import crypto from "crypto";
 
-export const SESSION_COOKIE_NAME = "session";
+/** `__Host-` prefix in production (see session-cookie-options.ts). Renaming logs users out once. */
+export const SESSION_COOKIE_NAME =
+  process.env.NODE_ENV === "production" ? "__Host-session" : "session";
 
 const IV_BYTES = 12;
 const AUTH_TAG_BYTES = 16;

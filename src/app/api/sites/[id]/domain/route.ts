@@ -7,6 +7,7 @@ import {
   getDomainConfig,
 } from "@/lib/vercel";
 import { getRequestAuth } from "@/lib/request-auth";
+import { hasOwnershipTxt, ownershipTxtRecord } from "@/lib/domain-ownership";
 
 async function getSiteForUser(id: string, userId: string) {
   const site = await prisma.site.findUnique({
@@ -48,10 +49,28 @@ export async function POST(
     return NextResponse.json({ error: "Invalid domain format." }, { status: 400 });
   }
 
-  // Check not already taken by another site
+  // Check not already taken by another site. An unverified claim can be taken over by whoever
+  // proves DNS control with our TXT record (stops first-come domain squatting).
   const existing = await prisma.site.findUnique({ where: { customDomain: cleaned } });
+  let alreadyOnProject = false;
   if (existing && existing.id !== id) {
-    return NextResponse.json({ error: "This domain is already in use by another site." }, { status: 409 });
+    if (existing.domainVerified || !(await hasOwnershipTxt(id, cleaned))) {
+      const record = ownershipTxtRecord(id, cleaned);
+      return NextResponse.json(
+        {
+          error: existing.domainVerified
+            ? "This domain is already in use by another site."
+            : `This domain is claimed by another site but not verified. To take it over, add a TXT record ${record.domain} with value ${record.value}, then try again.`,
+          verification: existing.domainVerified ? [] : [record],
+        },
+        { status: 409 }
+      );
+    }
+    await prisma.site.update({
+      where: { id: existing.id },
+      data: { customDomain: null, domainVerified: false },
+    });
+    alreadyOnProject = true;
   }
 
   try {
@@ -60,7 +79,9 @@ export async function POST(
       await removeDomainFromVercel(site.customDomain).catch(() => {});
     }
 
-    const vercelDomain = await addDomainToVercel(cleaned);
+    const vercelDomain = alreadyOnProject
+      ? await getProjectDomain(cleaned).catch(() => addDomainToVercel(cleaned))
+      : await addDomainToVercel(cleaned);
 
     await prisma.site.update({
       where: { id },
@@ -75,8 +96,9 @@ export async function POST(
 
     return NextResponse.json({
       domain: cleaned,
-      verified: vercelDomain.verified,
-      verification: vercelDomain.verification || [],
+      // Not live until our ownership TXT record is found (see GET).
+      verified: false,
+      verification: [...(vercelDomain.verification || []), ownershipTxtRecord(id, cleaned)],
       config,
     });
   } catch (error) {
@@ -107,7 +129,11 @@ export async function GET(
       getDomainConfig(site.customDomain),
     ]);
 
-    const verified = projectDomain.verified && !config.misconfigured;
+    // Domains verified before the ownership TXT check existed stay verified (grandfathered);
+    // new ones also need our TXT record.
+    const ownershipOk =
+      site.domainVerified || (await hasOwnershipTxt(site.id, site.customDomain));
+    const verified = projectDomain.verified && !config.misconfigured && ownershipOk;
 
     // Update DB if verification state changed
     if (verified !== site.domainVerified) {
@@ -121,7 +147,10 @@ export async function GET(
       domain: site.customDomain,
       verified,
       misconfigured: config.misconfigured,
-      verification: projectDomain.verification || [],
+      verification: [
+        ...(projectDomain.verification || []),
+        ...(ownershipOk ? [] : [ownershipTxtRecord(site.id, site.customDomain)]),
+      ],
       config: {
         cnames: config.cnames,
         aValues: config.aValues,
