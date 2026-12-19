@@ -1,10 +1,32 @@
 const ARENA_API = "https://api.are.na/v3";
 
+/** v3 rich-text field (block/channel description, text block content). v2 used plain strings. */
+export interface ArenaMarkdownContent {
+  markdown?: string;
+  html?: string;
+  plain?: string;
+}
+
+/**
+ * Plain text from a v2 string or v3 MarkdownContent object. Templates print
+ * descriptions with `{{description}}`, so passing the object through rendered
+ * "[object Object]" on live sites.
+ */
+export function arenaPlainText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (value && typeof value === "object") {
+    const v = value as ArenaMarkdownContent;
+    if (typeof v.plain === "string") return v.plain;
+    if (typeof v.markdown === "string") return v.markdown;
+  }
+  return "";
+}
+
 export interface ArenaChannel {
   id: number;
   title: string;
   slug: string;
-  description: string;
+  description: string | ArenaMarkdownContent | null;
   length: number;
   counts?: { contents: number };
   created_at: string;
@@ -32,7 +54,7 @@ export interface ArenaBlock {
   class?: "Image" | "Text" | "Link" | "Media" | "Attachment";
   type?: string; // v3 uses "type" instead of "class"
   title: string;
-  description: string | null;
+  description: string | ArenaMarkdownContent | null;
   content: string | Record<string, unknown> | null;
   content_html: string | Record<string, unknown> | null;
   image: {
@@ -118,9 +140,22 @@ export class ArenaClient {
       Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
     }
 
-    const res = await fetch(url.toString(), {
+    let res = await fetch(url.toString(), {
       headers: { Authorization: `Bearer ${this.token}` },
     });
+
+    // Are.na returns short-lived 500/502/503/504 during incidents; retry with backoff
+    // before failing the whole build.
+    for (let attempt = 1; attempt <= 2 && res.status >= 500 && res.status <= 504; attempt++) {
+      const waitMs = 1000 * 2 ** attempt; // 2s, 4s
+      console.warn(`Are.na ${res.status} on ${path}, retry ${attempt} in ${waitMs}ms`);
+      await res.body?.cancel().catch(() => {});
+      await sleep(waitMs);
+      this.lastRequestAt = Date.now();
+      res = await fetch(url.toString(), {
+        headers: { Authorization: `Bearer ${this.token}` },
+      });
+    }
 
     // Handle rate limiting — wait and retry once
     if (res.status === 429) {
@@ -160,11 +195,20 @@ export class ArenaClient {
   async getChannelBlocks(
     slug: string,
     page = 1,
-    per = 100
+    per = 100,
+    /** v3 `ChannelContentSort`; omitted = API default order (what builds rely on). */
+    sort?:
+      | "position_asc"
+      | "position_desc"
+      | "created_at_asc"
+      | "created_at_desc"
+      | "updated_at_asc"
+      | "updated_at_desc"
   ): Promise<{ data: ArenaBlock[]; meta: { total_pages: number; has_more_pages: boolean } }> {
     return this.fetch(`/channels/${slug}/contents`, {
       page: String(page),
       per: String(per),
+      ...(sort ? { sort } : {}),
     });
   }
 

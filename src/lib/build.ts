@@ -3,7 +3,7 @@ import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import { put } from "@vercel/blob";
-import { ArenaClient, ArenaBlock, ArenaChannel } from "./arena";
+import { ArenaClient, ArenaBlock, ArenaChannel, arenaPlainText } from "./arena";
 import {
   extractChannelStylesCss,
   filterOutChannelStylesBlocks,
@@ -265,8 +265,7 @@ export function arenaChannelToSiteDataChannel(
   return {
     title: channel.title,
     slug: channel.slug,
-    description:
-      typeof channel.description === "string" ? channel.description : "",
+    description: arenaPlainText(channel.description),
     user: {
       name:
         channel.owner?.name ||
@@ -480,7 +479,7 @@ function normalizeBlock(block: ArenaBlock): TemplateBlock {
     id: block.id,
     type: typeMap[rawType] || (block.image ? "image" : "text"),
     title: block.title || "",
-    description: block.description || "",
+    description: arenaPlainText(block.description),
     created_at: block.created_at,
     updated_at: block.updated_at,
     position: block.position,
@@ -517,17 +516,20 @@ function normalizeBlock(block: ArenaBlock): TemplateBlock {
     normalized.source_url = original || display;
   }
 
-  if (block.content_html) {
-    normalized.content = typeof block.content_html === "string"
-      ? block.content_html
-      : String(block.content_html);
-  } else if (block.content) {
-    normalized.content = typeof block.content === "string"
-      ? block.content
-      : (block.content as Record<string, unknown>).html as string
-        || (block.content as Record<string, unknown>).text as string
-        || JSON.stringify(block.content);
-  }
+  // v2 sends strings; v3 sends MarkdownContent objects ({ html, markdown, plain }).
+  // Never String() an object here: that rendered "[object Object]" on live sites.
+  const richToHtml = (value: unknown): string => {
+    if (typeof value === "string") return value;
+    if (value && typeof value === "object") {
+      const o = value as Record<string, unknown>;
+      for (const k of ["html", "text", "plain", "markdown"]) {
+        if (typeof o[k] === "string" && o[k]) return o[k] as string;
+      }
+    }
+    return "";
+  };
+  const content = richToHtml(block.content_html) || richToHtml(block.content);
+  if (content) normalized.content = content;
 
   if (block.source) {
     normalized.link = {
@@ -875,7 +877,7 @@ async function emitDirectoryBlockPages(params: {
   const detailSrc = await fs.readFile(detailPath, "utf-8").catch(() => null);
   const pageSrc = await fs.readFile(pagePath, "utf-8").catch(() => null);
   if (!detailSrc || !pageSrc) return;
-  Handlebars.registerPartial("blockDetail", detailSrc);
+  const partials = { blockDetail: Handlebars.compile(detailSrc) };
   const pageTemplate = Handlebars.compile(pageSrc);
   const finishOpts = {
     styleContent: params.styleContent,
@@ -886,7 +888,10 @@ async function emitDirectoryBlockPages(params: {
     effectiveCustomCss: params.effectiveCustomCss,
   };
   for (const block of params.siteData.blocks) {
-    let pageHtml = pageTemplate({ ...params.siteData, block, styles: params.styleContent });
+    let pageHtml = pageTemplate(
+      { ...params.siteData, block, styles: params.styleContent },
+      { partials }
+    );
     pageHtml = applyStaticPageFinishes(pageHtml, finishOpts);
     if (params.assetMap.size > 0) {
       pageHtml = rewriteUrls(pageHtml, params.assetMap, params.appUrl);
@@ -929,7 +934,7 @@ async function emitFeatureRequestsBlockPages(params: {
   const detailSrc = await fs.readFile(detailPath, "utf-8").catch(() => null);
   const pageSrc = await fs.readFile(pagePath, "utf-8").catch(() => null);
   if (!detailSrc || !pageSrc) return;
-  Handlebars.registerPartial("blockDetail", detailSrc);
+  const partials = { blockDetail: Handlebars.compile(detailSrc) };
   const pageTemplate = Handlebars.compile(pageSrc);
   const finishOpts = {
     styleContent: params.styleContent,
@@ -940,7 +945,10 @@ async function emitFeatureRequestsBlockPages(params: {
     effectiveCustomCss: params.effectiveCustomCss,
   };
   for (const block of params.siteData.blocks) {
-    let pageHtml = pageTemplate({ ...params.siteData, block, styles: params.styleContent });
+    let pageHtml = pageTemplate(
+      { ...params.siteData, block, styles: params.styleContent },
+      { partials }
+    );
     pageHtml = applyStaticPageFinishes(pageHtml, finishOpts);
     if (params.assetMap.size > 0) {
       pageHtml = rewriteUrls(pageHtml, params.assetMap, params.appUrl);
@@ -1185,8 +1193,11 @@ async function runBuild(siteId: string): Promise<string> {
     "utf-8"
   ).catch(() => null);
 
+  // Per-render partials (not registerPartial): concurrent builds of different
+  // templates would otherwise share one global "block" partial.
+  const partials: Record<string, HandlebarsTemplateDelegate> = {};
   if (blockPartialSource) {
-    Handlebars.registerPartial("block", blockPartialSource);
+    partials.block = Handlebars.compile(blockPartialSource);
   }
 
   // Build theme override CSS from saved colors/fonts
@@ -1232,7 +1243,7 @@ async function runBuild(siteId: string): Promise<string> {
 </footer>`;
 
   const template = Handlebars.compile(templateSource);
-  let html = template({ ...siteData, styles: styleContent });
+  let html = template({ ...siteData, styles: styleContent }, { partials });
   html = applyStaticPageFinishes(html, {
     styleContent,
     faviconURI,

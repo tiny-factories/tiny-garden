@@ -19,6 +19,7 @@ import {
 } from "@/lib/channel-styles";
 import { fontFamilyCSS, googleFontsLinkTag } from "@/lib/fonts";
 import { prisma } from "@/lib/db";
+import { isKnownTemplateSlug } from "@/lib/templates-manifest";
 import { getRequestAuth } from "@/lib/request-auth";
 import { getArenaTokenForTemplateExamples } from "@/lib/template-example-token";
 import { registerFeatureRequestHandlebarsHelpers } from "@/lib/feature-request-status";
@@ -97,6 +98,13 @@ async function buildPreviewResponse(
     previewCustomCss,
   }: TemplatePreviewInput
 ): Promise<NextResponse> {
+  // Only folders under templates/ — never build a path from arbitrary input.
+  if (!(await isKnownTemplateSlug(template))) {
+    return NextResponse.json(
+      { error: `Template "${template}" not found` },
+      { status: 404 }
+    );
+  }
   const templateDir = path.join(process.cwd(), "templates", template);
 
   try {
@@ -111,8 +119,12 @@ async function buildPreviewResponse(
         ),
       ]);
 
+    // Partials are passed per render (not Handlebars.registerPartial) so
+    // concurrent previews of different templates can't swap block markup
+    // while this request awaits DB / Are.na below.
+    const partials: Record<string, HandlebarsTemplateDelegate> = {};
     if (blockPartialSource) {
-      Handlebars.registerPartial("block", blockPartialSource);
+      partials.block = Handlebars.compile(blockPartialSource);
     }
 
     const inlinedSource = templateSource.replace(
@@ -257,7 +269,10 @@ async function buildPreviewResponse(
       blocks: previewBlocks,
       site: { ...MOCK_SITE_DATA.site, template },
     });
-    let html = compiledTemplate({ ...siteData, styles: styleContent });
+    let html = compiledTemplate(
+      { ...siteData, styles: styleContent },
+      { partials }
+    );
 
     const injection =
       fontLinks + themeCSS + siteHead + ownerCustomCss + previewInlineCss;
@@ -275,7 +290,9 @@ async function buildPreviewResponse(
         "Cache-Control": "private, no-store",
       },
     });
-  } catch {
+  } catch (err) {
+    // Render errors used to be swallowed here and reported as "not found".
+    console.error(`[templates/preview] failed to render "${template}":`, err);
     return NextResponse.json(
       { error: `Template "${template}" not found` },
       { status: 404 }

@@ -61,7 +61,8 @@ export function normalizeFontToken(raw: string): string | null {
   if (builtinKey) return builtinKey;
   if (lower.startsWith("gf:")) {
     const name = t.slice(3).trim();
-    if (!name) return null;
+    // Font names end up inside CSS and a Google Fonts URL: letters, digits, spaces only.
+    if (!name || !/^[A-Za-z0-9 ]{1,64}$/.test(name)) return null;
     const exact = GOOGLE_FONTS.find((g) => g.toLowerCase() === name.toLowerCase());
     return `gf:${exact ?? name}`;
   }
