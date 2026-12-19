@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [preview, main]
+  push:
+    branches: [preview]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      # Prod dependencies only. Raise to `high` once Next 16 removes the bundled postcss advisory.
+      - name: Audit
+        run: npm audit --omit=dev --audit-level=critical
