@@ -71,7 +71,7 @@ function isCrossOriginMutation(req: NextRequest, host: string): boolean {
   return fetchSite !== null && fetchSite !== "same-origin" && fetchSite !== "none";
 }
 
-export function middleware(req: NextRequest) {
+export function proxy(req: NextRequest) {
   const hostname = requestHostname(req.headers);
   const siteDomain = configuredSiteDomain();
 
@@ -167,5 +167,4 @@ export const config = {
   matcher: [
     "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpe?g|gif|webp|avif|ico|woff2?|ttf|otf)$).*)",
   ],
-  runtime: "nodejs",
 };

@@ -127,7 +127,7 @@ export async function PUT(req: NextRequest) {
       create: { templateSlug, channelSlug: null, channelTitle: null },
       update: { channelSlug: null, channelTitle: null },
     });
-    revalidateTag(TEMPLATE_EXAMPLES_CACHE_TAG);
+    revalidateTag(TEMPLATE_EXAMPLES_CACHE_TAG, "max");
     return NextResponse.json({ ok: true, templateSlug, channelSlug: null });
   }
 
@@ -166,7 +166,7 @@ export async function PUT(req: NextRequest) {
       channelTitle: channel.title,
     },
   });
-  revalidateTag(TEMPLATE_EXAMPLES_CACHE_TAG);
+  revalidateTag(TEMPLATE_EXAMPLES_CACHE_TAG, "max");
 
   return NextResponse.json({
     ok: true,

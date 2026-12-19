@@ -6,7 +6,7 @@ const ALLOWED_SITE_HTML = /^(index\.html|block-\d+\.html|feed\.xml|llms\.txt|rob
 
 /**
  * Resolve HTML filename from the visitor path on the wildcard host (e.g. `/`, `/block-7.html`).
- * Used when middleware forwards `x-tiny-garden-site-path` because `nextUrl.pathname` in the
+ * Used when the proxy (src/proxy.ts) forwards `x-tiny-garden-site-path` because `nextUrl.pathname` in the
  * handler may still reflect the public URL (`/`) after a rewrite.
  */
 export function filenameFromVisitorPath(visitorPath: string): string | null {

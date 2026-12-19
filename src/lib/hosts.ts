@@ -1,5 +1,5 @@
 /**
- * Host classification shared by middleware and route handlers.
+ * Host classification shared by src/proxy.ts and route handlers.
  *
  * - App host: tiny.garden, www.tiny.garden, localhost, Vercel deployment hosts. Holds the session
  *   cookie and the real app + API. User-generated HTML must never run here unsandboxed.
