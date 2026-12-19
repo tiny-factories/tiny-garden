@@ -22,6 +22,7 @@
   },
   "files": [
     "dist",
+    "templates",
     "tg.mjs",
     "README.md"
   ],
@@ -35,13 +36,15 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/index.js",
     "prepack": "npm run build",
     "pack:dry": "npm pack --dry-run"
   },
   "devDependencies": {
     "@types/node": "^22.18.8",
+    "esbuild": "^0.25.0",
     "typescript": "^5.9.3"
   }
 }
