@@ -13,6 +13,9 @@
     "postinstall": "node scripts/prisma-generate.cjs",
     "start": "next start",
     "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "sync:feature-reviews": "node scripts/sync-feature-requests.mjs",
     "cli:build": "npm --prefix cli run build",
     "cli:start": "npm --prefix cli run start --"
@@ -46,6 +49,8 @@
     "postcss": "^8.5.0",
     "prisma": "^6.5.0",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "vite-tsconfig-paths": "^6.1.1",
+    "vitest": "^3.2.7"
   }
 }
