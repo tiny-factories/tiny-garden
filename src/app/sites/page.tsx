@@ -9,9 +9,12 @@ import { PlanTierBadge } from "@/components/PlanTierBadge";
 import { SegmentedControl, Toolbar, type ViewMode } from "@/components/toolbar";
 import { SitesPageSkeleton } from "@/components/sites-dashboard-skeletons";
 import { Button } from "@/components/button";
-import { SITE_CARD_GRID_CLASS } from "@/lib/site-card-grid";
+import { SITES_GRID_CLASS } from "@/lib/site-card-grid";
+import { describeBuildError } from "@/lib/build-error-display";
+import { BuildIssueNotice } from "@/components/build-issue-notice";
 
-const SITES_VIEW_MODE_KEY = "tinygarden:sites-view-mode";
+import { SITES_VIEW_MODE_KEY } from "@/lib/sites-view-mode";
+
 const SITES_LIST_SCOPE_KEY = "tinygarden:sites-list-scope";
 
 /** Page size for "All sites" (server-paginated public catalog). */
@@ -20,7 +23,9 @@ const CATALOG_PAGE_SIZE = 24;
 type SitesListScope = "yours" | "all";
 
 function parseStoredViewMode(raw: string | null): ViewMode | null {
-  if (raw === "single" || raw === "grid" || raw === "list") return raw;
+  if (raw === "grid" || raw === "list") return raw;
+  // The old full-width "single" view was folded into grid (1 column on narrow screens).
+  if (raw === "single") return "grid";
   return null;
 }
 
@@ -37,6 +42,8 @@ interface Site {
   template: string;
   published: boolean;
   lastBuiltAt: string | null;
+  /** Set when the last build failed; cleared on success. Only present for your own sites. */
+  lastBuildError?: string | null;
   /** Set when listing published catalog; false = another user’s site */
   isSelf?: boolean;
   ownerArenaUsername?: string;
@@ -128,6 +135,30 @@ function BuildingBadge({ compact }: { compact?: boolean }) {
   );
 }
 
+function SiteBuildIssue({
+  site,
+  onRetry,
+  className,
+}: {
+  site: Site;
+  onRetry: () => void;
+  className?: string;
+}) {
+  const issue = describeBuildError(site.lastBuildError, {
+    hasLiveVersion: site.published && Boolean(site.lastBuiltAt),
+  });
+  if (!issue) return null;
+  return (
+    <BuildIssueNotice
+      issue={issue}
+      compact
+      onRetry={onRetry}
+      settingsHref={`/sites/${site.id}`}
+      className={className}
+    />
+  );
+}
+
 function StatusBadge({
   site,
   isBuilding,
@@ -144,6 +175,20 @@ function StatusBadge({
   const labelClass = compact
     ? "max-md:inline md:hidden md:group-hover/card:inline md:group-focus-within/card:inline whitespace-nowrap"
     : "";
+
+  if (site.lastBuildError) {
+    return (
+      <span
+        className={`inline-flex items-center text-[11px] rounded-full bg-amber-50/90 dark:bg-amber-950/50 backdrop-blur-sm text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 ${shell}`}
+        title={describeBuildError(site.lastBuildError)?.title}
+      >
+        <span className="relative flex h-1.5 w-1.5 shrink-0">
+          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-amber-500" />
+        </span>
+        <span className={labelClass}>Needs attention</span>
+      </span>
+    );
+  }
 
   if (site.published) {
     return (
@@ -211,7 +256,7 @@ export default function SitesPage() {
   const [loading, setLoading] = useState(true);
   const [building, setBuilding] = useState<Record<string, boolean>>({});
   const [search, setSearch] = useState("");
-  const [viewMode, setViewMode] = useState<ViewMode>("single");
+  const [viewMode, setViewMode] = useState<ViewMode>("grid");
   const [listScope, setListScope] = useState<SitesListScope>("yours");
   const [publicCatalog, setPublicCatalog] = useState<PublicSiteSearchItem[] | null>(null);
   const [publicCatalogLoading, setPublicCatalogLoading] = useState(false);
@@ -249,6 +294,12 @@ export default function SitesPage() {
       /* ignore */
     }
   }, []);
+
+  // Keep <html data-sites-view> in sync so the loading skeleton (CSS-switched) matches
+  // on client-side navigations too, not just the first paint.
+  useEffect(() => {
+    document.documentElement.dataset.sitesView = viewMode;
+  }, [viewMode]);
 
   const setViewModePersist = useCallback((mode: ViewMode) => {
     setViewMode(mode);
@@ -513,6 +564,12 @@ export default function SitesPage() {
         status: res.status,
         subdomain: site?.subdomain ?? "",
       });
+      // The build route persists lastBuildError; refetch so the card shows why.
+      try {
+        setSites(await fetchSites());
+      } catch {
+        /* keep current list */
+      }
     }
     setBuilding((b) => ({ ...b, [siteId]: false }));
   }
@@ -544,6 +601,7 @@ export default function SitesPage() {
         template: p.template,
         published: mine ? mine.published : p.published,
         lastBuiltAt: mine?.lastBuiltAt ?? null,
+        lastBuildError: mine?.lastBuildError ?? null,
         isSelf: p.owner.isSelf,
         ownerArenaUsername: p.owner.arenaUsername,
       };
@@ -564,7 +622,7 @@ export default function SitesPage() {
   }, [displaySites, listScope, search]);
 
   if (loading) {
-    return <SitesPageSkeleton viewMode={viewMode} />;
+    return <SitesPageSkeleton />;
   }
 
   const siteLimitLabel =
@@ -818,15 +876,20 @@ export default function SitesPage() {
                         Visit
                       </Button>
                     ) : null}
+                    {canManage && !isBuilding && site.lastBuildError ? (
+                      <SiteBuildIssue
+                        site={site}
+                        onRetry={() => handleBuild(site.id)}
+                        className="basis-full"
+                      />
+                    ) : null}
                   </div>
                 );
               })}
             </div>
           ) : (
-            /* ── Single / Grid view ── */
-            <div
-              className={viewMode === "grid" ? SITE_CARD_GRID_CLASS : "space-y-3"}
-            >
+            /* ── Grid view ── */
+            <div className={SITES_GRID_CLASS}>
               {filtered.map((site) => {
                 const isBuilding = !!building[site.id];
                 const canManage = listScope === "yours" || site.isSelf === true;
@@ -909,6 +972,14 @@ export default function SitesPage() {
                           ) : null}
                         </div>
                       </div>
+
+                      {canManage && !isBuilding && site.lastBuildError ? (
+                        <SiteBuildIssue
+                          site={site}
+                          onRetry={() => handleBuild(site.id)}
+                          className="mt-3"
+                        />
+                      ) : null}
 
                       <div className="flex items-center gap-2 mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-800">
                         {canManage ? (

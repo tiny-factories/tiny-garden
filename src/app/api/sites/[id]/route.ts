@@ -78,6 +78,9 @@ export async function PATCH(
         const channel = await client.getChannel(nextSlug);
         data.channelSlug = channel.slug;
         data.channelTitle = channel.title;
+        // The old channel's error (often arena:404) no longer applies; the background
+        // rebuild below sets a fresh one if the new channel fails too.
+        data.lastBuildError = null;
         channelChanged = true;
       } catch {
         return NextResponse.json(

@@ -10,6 +10,22 @@
   }
 }
 
+/*
+ * Native dropdowns: replace the browser arrow (which sits flush against the right
+ * edge and ignores padding) with our own chevron and reserve room for it.
+ * Unlayered on purpose so it wins over `px-*` utilities on individual selects;
+ * set `pl-*` on a select to change its left padding.
+ */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-right: 2rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.625rem center;
+  background-size: 1rem 1rem;
+  text-overflow: ellipsis;
+}
+
 :root { --featured-progress: rgb(245 245 245); }
 .dark { --featured-progress: rgba(23 23 23 / 0.7); }
 

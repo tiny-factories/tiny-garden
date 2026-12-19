@@ -324,25 +324,6 @@ export default async function Home() {
             </div>
           </TemplatePreview>
 
-          {/* Shop preview */}
-          <TemplatePreview
-            name="Shop"
-            slug="ecommerce"
-          >
-            <div className="scale-[0.6] origin-top-left w-[166%]">
-              <div className="flex gap-2">
-                <div className="w-1/2 space-y-2 pt-1">
-                  <div className="bg-neutral-200 dark:bg-neutral-700 rounded h-3 w-2/3" />
-                  <div className="bg-neutral-100 dark:bg-neutral-800 rounded h-2 w-full" />
-                  <div className="bg-neutral-100 dark:bg-neutral-800 rounded h-2 w-4/5" />
-                  <div className="bg-neutral-800 rounded h-6 w-24 mt-2" />
-                </div>
-                <div className="w-1/2">
-                  <div className="bg-neutral-200 dark:bg-neutral-700 rounded aspect-square" />
-                </div>
-              </div>
-            </div>
-          </TemplatePreview>
 
           {/* Feature Requests preview */}
           <TemplatePreview

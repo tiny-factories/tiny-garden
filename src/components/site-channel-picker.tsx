@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import type { ChannelPreviewBlock } from "@/app/api/channels/[slug]/preview/route";
 
 export interface SiteChannelPickerChannel {
   id: number;
@@ -21,6 +22,16 @@ interface GroupData {
   channels: SiteChannelPickerChannel[];
 }
 
+/** Matches PREVIEW_COUNT in /api/channels/[slug]/preview. */
+const PREVIEW_TILES = 6;
+const TILE_SLOTS = Array.from({ length: PREVIEW_TILES }, (_, i) => i);
+
+/** Row layout shared by real rows and skeletons so loading doesn't shift anything. */
+const ROW_GRID =
+  "grid grid-cols-1 gap-3 px-3 py-3 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)] sm:items-center sm:gap-5";
+const TILE_GRID = "grid grid-cols-6 gap-1.5";
+const TILE_BASE = "aspect-square overflow-hidden rounded-sm";
+
 function timeAgo(dateStr: string): string {
   const seconds = Math.floor(
     (Date.now() - new Date(dateStr).getTime()) / 1000
@@ -36,15 +47,237 @@ function timeAgo(dateStr: string): string {
   return `${months}mo ago`;
 }
 
+// ---------------------------------------------------------------------------
+// Preview loading: cached per channel for the page's lifetime, fetched only when
+// a row scrolls near the viewport, at most MAX_CONCURRENT requests at a time so a
+// long channel list doesn't hammer Are.na.
+
+const MAX_CONCURRENT = 4;
+const previewCache = new Map<string, ChannelPreviewBlock[]>();
+const inFlight = new Map<string, Promise<ChannelPreviewBlock[]>>();
+const queue: Array<() => void> = [];
+let active = 0;
+
+function runQueued<T>(task: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const start = () => {
+      active++;
+      task()
+        .then(resolve, reject)
+        .finally(() => {
+          active--;
+          queue.shift()?.();
+        });
+    };
+    if (active < MAX_CONCURRENT) start();
+    else queue.push(start);
+  });
+}
+
+function loadPreview(slug: string): Promise<ChannelPreviewBlock[]> {
+  const cached = previewCache.get(slug);
+  if (cached) return Promise.resolve(cached);
+  const pending = inFlight.get(slug);
+  if (pending) return pending;
+
+  const p = runQueued(() =>
+    fetch(`/api/channels/${encodeURIComponent(slug)}/preview`)
+      .then((r) => (r.ok ? r.json() : { blocks: [] }))
+      .then((d: { blocks?: ChannelPreviewBlock[] }) => d.blocks ?? [])
+      .catch(() => [] as ChannelPreviewBlock[])
+  ).then((blocks) => {
+    previewCache.set(slug, blocks);
+    inFlight.delete(slug);
+    return blocks;
+  });
+  inFlight.set(slug, p);
+  return p;
+}
+
+function useChannelPreview(slug: string) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const [blocks, setBlocks] = useState<ChannelPreviewBlock[] | null>(
+    () => previewCache.get(slug) ?? null
+  );
+
+  useEffect(() => {
+    if (previewCache.has(slug)) {
+      setBlocks(previewCache.get(slug)!);
+      return;
+    }
+    const el = ref.current;
+    if (!el) return;
+    let cancelled = false;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((e) => e.isIntersecting)) return;
+        io.disconnect();
+        loadPreview(slug).then((b) => {
+          if (!cancelled) setBlocks(b);
+        });
+      },
+      { rootMargin: "300px 0px" }
+    );
+    io.observe(el);
+    return () => {
+      cancelled = true;
+      io.disconnect();
+    };
+  }, [slug]);
+
+  return { ref, blocks };
+}
+
+// ---------------------------------------------------------------------------
+
+function attachmentLabel(block: ChannelPreviewBlock): string {
+  if (block.type === "attachment") return "File";
+  if (block.type === "media") return "Media";
+  if (block.type === "link") return "Link";
+  return "Block";
+}
+
+function PreviewTile({ block }: { block: ChannelPreviewBlock | undefined }) {
+  if (!block) {
+    return (
+      <div
+        className={`${TILE_BASE} border border-dashed border-neutral-100 dark:border-neutral-800/70`}
+      />
+    );
+  }
+
+  if (block.thumb) {
+    return (
+      <div className={`${TILE_BASE} bg-neutral-100 dark:bg-neutral-800`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={block.thumb}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover"
+        />
+      </div>
+    );
+  }
+
+  if (block.type === "text" && block.text) {
+    return (
+      <div
+        className={`${TILE_BASE} border border-neutral-100 bg-white p-1.5 dark:border-neutral-800 dark:bg-neutral-900`}
+      >
+        <p className="line-clamp-6 text-[9px] leading-[1.35] text-neutral-500 dark:text-neutral-400">
+          {block.text}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`${TILE_BASE} flex flex-col justify-between border border-neutral-100 bg-neutral-50 p-1.5 dark:border-neutral-800 dark:bg-neutral-900`}
+    >
+      <span className="text-[9px] uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
+        {attachmentLabel(block)}
+      </span>
+      {block.title && (
+        <span className="line-clamp-3 text-[9px] leading-[1.35] text-neutral-500 dark:text-neutral-400">
+          {block.title}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function TileSkeletons() {
+  return (
+    <div className={TILE_GRID} aria-hidden>
+      {TILE_SLOTS.map((i) => (
+        <div
+          key={i}
+          className={`${TILE_BASE} animate-pulse bg-neutral-100 dark:bg-neutral-800/80`}
+        />
+      ))}
+    </div>
+  );
+}
+
 function ChannelSkeleton() {
   return (
-    <div className="px-3 py-3 border-b border-neutral-100 animate-pulse dark:border-neutral-800">
-      <div className="flex items-center gap-2 mb-1.5">
-        <div className="h-3.5 w-40 bg-neutral-100 rounded dark:bg-neutral-800" />
-        <div className="h-3 w-12 bg-neutral-50 rounded dark:bg-neutral-900" />
+    <div className={`${ROW_GRID} border-b border-neutral-100 dark:border-neutral-800`}>
+      <div className="animate-pulse">
+        <div className="mb-1.5 h-3.5 w-40 max-w-full rounded bg-neutral-100 dark:bg-neutral-800" />
+        <div className="h-3 w-28 rounded bg-neutral-50 dark:bg-neutral-900" />
       </div>
-      <div className="h-3 w-28 bg-neutral-50 rounded dark:bg-neutral-900" />
+      <TileSkeletons />
     </div>
+  );
+}
+
+const BADGE = "text-[10px] px-1 py-0.5 rounded shrink-0";
+
+function ChannelRow({
+  channel: ch,
+  busy,
+  hasSite,
+  onSelect,
+}: {
+  channel: SiteChannelPickerChannel;
+  busy: boolean;
+  hasSite: boolean;
+  onSelect: (channel: SiteChannelPickerChannel) => void;
+}) {
+  const { ref, blocks } = useChannelPreview(ch.slug);
+  const blockCount = ch.counts?.contents || ch.length || 0;
+
+  return (
+    <button
+      ref={ref}
+      type="button"
+      disabled={busy}
+      onClick={() => onSelect(ch)}
+      className={`${ROW_GRID} w-full border-b border-neutral-100 text-left transition-colors hover:bg-neutral-50 disabled:opacity-50 dark:border-neutral-800 dark:hover:bg-neutral-800/80`}
+    >
+      <div className="min-w-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 truncate text-sm font-medium">{ch.title}</span>
+          {ch.visibility === "closed" && (
+            <span className={`${BADGE} bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500`}>
+              Closed
+            </span>
+          )}
+          {ch.visibility === "private" && (
+            <span className={`${BADGE} bg-neutral-100 text-neutral-400 dark:bg-neutral-800 dark:text-neutral-500`}>
+              Private
+            </span>
+          )}
+          {ch.owner?.type === "Group" && (
+            <span className={`${BADGE} max-w-full truncate bg-blue-50 text-blue-400`}>
+              {ch.owner.name}
+            </span>
+          )}
+          {hasSite && (
+            <span className={`${BADGE} border border-amber-200 bg-amber-50 text-amber-500`}>
+              Has site
+            </span>
+          )}
+        </div>
+        <span className="text-xs text-neutral-400 dark:text-neutral-500">
+          {blockCount} {blockCount === 1 ? "block" : "blocks"} &middot;{" "}
+          {timeAgo(ch.updated_at)}
+        </span>
+      </div>
+
+      {blocks === null ? (
+        <TileSkeletons />
+      ) : (
+        <div className={TILE_GRID} aria-hidden>
+          {TILE_SLOTS.map((i) => (
+            <PreviewTile key={blocks[i]?.id ?? `empty-${i}`} block={blocks[i]} />
+          ))}
+        </div>
+      )}
+    </button>
   );
 }
 
@@ -135,8 +368,8 @@ export function SiteChannelPicker({
   }, [channels, search]);
 
   const rootClass = embedded
-    ? "flex flex-1 flex-col min-h-0 px-4 pb-8 max-w-2xl mx-auto w-full"
-    : "min-h-screen flex flex-col px-4 py-8 max-w-2xl mx-auto";
+    ? "flex flex-1 flex-col min-h-0 px-4 pb-8 max-w-4xl mx-auto w-full min-w-0"
+    : "min-h-screen flex flex-col px-4 py-8 max-w-4xl mx-auto w-full min-w-0";
 
   return (
     <div className={rootClass}>
@@ -151,10 +384,13 @@ export function SiteChannelPicker({
       </div>
 
       <div className="flex items-center border border-neutral-200 rounded mb-4 focus-within:border-neutral-400 transition-colors dark:focus-within:border-neutral-500 dark:border-neutral-700">
+        {/* Fixed width: a native select sizes to its longest option, so it used to
+            grow when group names loaded in. Long names truncate instead. */}
         <select
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          className="px-2 py-2 text-sm text-neutral-600 bg-neutral-50 border-r border-neutral-200 rounded-l outline-none dark:border-neutral-700 dark:text-neutral-400 dark:bg-neutral-900"
+          aria-label="Filter channels"
+          className="w-32 shrink-0 truncate self-stretch px-2 py-2 text-sm text-neutral-600 bg-neutral-50 border-r border-neutral-200 rounded-l outline-none dark:border-neutral-700 dark:text-neutral-400 dark:bg-neutral-900 sm:w-40"
         >
           <option value="all">All</option>
           <option value="own">Mine</option>
@@ -170,14 +406,15 @@ export function SiteChannelPicker({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search your channels..."
+          aria-label="Search channels"
           autoFocus
-          className="flex-1 px-3 py-2 text-sm outline-none bg-transparent"
+          className="min-w-0 flex-1 px-3 py-2 text-sm outline-none bg-transparent"
         />
       </div>
 
       {loading ? (
         <div className="-mx-4 px-4">
-          {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+          {[1, 2, 3, 4, 5, 6].map((i) => (
             <ChannelSkeleton key={i} />
           ))}
         </div>
@@ -188,41 +425,13 @@ export function SiteChannelPicker({
       ) : (
         <div className="flex-1 overflow-y-auto -mx-4 px-4">
           {filtered.map((ch) => (
-            <button
+            <ChannelRow
               key={ch.id}
-              type="button"
-              disabled={busy}
-              onClick={() => onSelect(ch)}
-              className="w-full text-left px-3 py-3 border-b border-neutral-100 hover:bg-neutral-50 transition-colors disabled:opacity-50 dark:hover:bg-neutral-800/80 dark:border-neutral-800"
-            >
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium truncate">{ch.title}</span>
-                {ch.visibility === "closed" && (
-                  <span className="text-[10px] px-1 py-0.5 bg-neutral-100 text-neutral-400 rounded shrink-0 dark:text-neutral-500 dark:bg-neutral-800">
-                    Closed
-                  </span>
-                )}
-                {ch.visibility === "private" && (
-                  <span className="text-[10px] px-1 py-0.5 bg-neutral-100 text-neutral-400 rounded shrink-0 dark:text-neutral-500 dark:bg-neutral-800">
-                    Private
-                  </span>
-                )}
-                {ch.owner?.type === "Group" && (
-                  <span className="text-[10px] px-1 py-0.5 bg-blue-50 text-blue-400 rounded shrink-0">
-                    {ch.owner.name}
-                  </span>
-                )}
-                {highlightChannelSlugs?.has(ch.slug) && (
-                  <span className="text-[10px] px-1 py-0.5 bg-amber-50 text-amber-500 border border-amber-200 rounded shrink-0">
-                    Has site
-                  </span>
-                )}
-              </div>
-              <span className="text-xs text-neutral-400 dark:text-neutral-500">
-                {ch.counts?.contents || ch.length || 0} blocks &middot;{" "}
-                {timeAgo(ch.updated_at)}
-              </span>
-            </button>
+              channel={ch}
+              busy={busy}
+              hasSite={highlightChannelSlugs?.has(ch.slug) ?? false}
+              onSelect={onSelect}
+            />
           ))}
           {stillLoading && (
             <div className="py-3 text-center">

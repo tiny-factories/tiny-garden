@@ -158,7 +158,13 @@ async function executeCronRebuild(req: NextRequest): Promise<NextResponse> {
       const client = new ArenaClient(site.user.arenaToken);
       const channel = await client.getChannel(site.channelSlug);
       const channelUpdated = new Date(channel.updated_at);
-      const mustBuild = !site.lastBuiltAt || channelUpdated > site.lastBuiltAt;
+      // A non-skippable lastBuildError (Are.na 5xx, timeout, template error) is
+      // transient: rebuild even if the channel is unchanged, otherwise the stale
+      // error sticks forever because only a successful build clears it.
+      const mustBuild =
+        !site.lastBuiltAt ||
+        channelUpdated > site.lastBuiltAt ||
+        Boolean(site.lastBuildError);
       if (!mustBuild) {
         skippedUpToDate++;
         continue;

@@ -35,7 +35,11 @@ export async function GET() {
   });
 
   const diskIds = new Set(templatesDisk.map((t) => t.id));
-  const dbSlugs = new Set(rows.map((r) => r.templateSlug));
+  // DB-only rows matter only if an admin linked a channel; placeholders left behind
+  // by removed templates (seeded with a null channel) are skipped.
+  const dbSlugs = new Set(
+    rows.filter((r) => diskIds.has(r.templateSlug) || r.channelSlug).map((r) => r.templateSlug)
+  );
   const allSlugs = [...new Set([...diskIds, ...dbSlugs])].sort((a, b) =>
     a.localeCompare(b)
   );

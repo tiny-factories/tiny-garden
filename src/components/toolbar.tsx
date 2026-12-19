@@ -9,11 +9,15 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { LayoutGrid, LayoutList, Square } from "lucide-react";
+import { LayoutGrid, LayoutList } from "lucide-react";
 
 import { SearchInput } from "@/components/search-input";
 
-export type ViewMode = "single" | "grid" | "list";
+/** Sites dashboard layouts. Grid wraps 1 → 2 → 3 columns with the window, so there is no separate single-column mode. */
+export type ViewMode = "grid" | "list";
+
+/** Width of the grid/list switch; shared with the sites skeleton so loading does not shift the search field. */
+export const VIEW_SWITCH_CLASS = "w-16 shrink-0";
 
 const VIEW_ICON = { size: 18, strokeWidth: 1.75, className: "shrink-0" as const };
 
@@ -319,14 +323,13 @@ function LayoutModeSwitch({
   return (
     <SegmentedControl<ViewMode>
       segments={[
-        { value: "single", label: <Square {...VIEW_ICON} aria-hidden /> },
         { value: "grid", label: <LayoutGrid {...VIEW_ICON} aria-hidden /> },
         { value: "list", label: <LayoutList {...VIEW_ICON} aria-hidden /> },
       ]}
       value={viewMode}
       onChange={onViewModeChange}
       ariaLabel="Layout"
-      className="min-w-23 shrink-0"
+      className={VIEW_SWITCH_CLASS}
     />
   );
 }

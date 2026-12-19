@@ -123,7 +123,7 @@ export default function AdminTemplateChannelPickPage() {
 
   return (
     <main className="min-h-screen flex flex-col">
-      <div className="max-w-2xl mx-auto px-4 pt-8 shrink-0 w-full">
+      <div className="max-w-4xl mx-auto px-4 pt-8 shrink-0 w-full">
         <div className="flex items-start justify-between gap-4 mb-2">
           <div>
             <Link

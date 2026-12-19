@@ -8,6 +8,7 @@ import { PublishStatusBadge } from "@/components/publish-status-badge";
 import { SearchInput } from "@/components/search-input";
 import { SegmentedControl } from "@/components/toolbar";
 import { AdminTemplateExamplesTable } from "@/components/admin-template-examples-table";
+import { ADMIN_MAIN_CLASS } from "@/lib/admin-layout";
 
 type AdminTab = "recent" | "templates" | "featured";
 
@@ -198,11 +199,17 @@ function StatCard({
   );
 }
 
-/** Mirrors loaded admin layout (excludes billing-only blocks to avoid layout shift). */
+/** Rows returned by /api/admin/stats (`take: 10`) for the Recent Sites table. */
+const RECENT_SITES_SKELETON_ROWS = 10;
+
+/**
+ * Mirrors the loaded admin layout on its default "Recent Sites" tab (excludes
+ * billing-only blocks to avoid layout shift).
+ */
 function AdminPageSkeleton() {
   return (
     <main
-      className="max-w-4xl mx-auto px-4 py-8"
+      className={ADMIN_MAIN_CLASS}
       aria-busy="true"
       aria-label="Loading admin dashboard"
     >
@@ -230,11 +237,10 @@ function AdminPageSkeleton() {
 
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
           <div className="h-9 min-w-0 flex-1 rounded border border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900" />
-          <div className="h-8 w-full shrink-0 rounded-md border border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 sm:max-w-[19rem]" />
+          <div className="h-9 w-full shrink-0 rounded-md border border-neutral-200 bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 sm:w-[22rem]" />
         </div>
 
-        <section className="mb-8">
-          <div className="mb-4 h-3 w-28 rounded bg-neutral-200 dark:bg-neutral-800" />
+        <section className="mb-8 min-w-0">
           <div className="overflow-hidden rounded border border-neutral-100 dark:border-neutral-800">
             <div className="flex gap-2 border-b border-neutral-100 bg-neutral-50 px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-900">
               {["w-[22%]", "w-[18%]", "w-14", "w-16", "w-14", "w-14", "w-16"].map(
@@ -246,10 +252,10 @@ function AdminPageSkeleton() {
                 )
               )}
             </div>
-            {Array.from({ length: 6 }).map((_, r) => (
+            {Array.from({ length: RECENT_SITES_SKELETON_ROWS }).map((_, r) => (
               <div
                 key={r}
-                className="flex items-center gap-2 border-b border-neutral-50 px-3 py-2.5 last:border-0 dark:border-neutral-800/50"
+                className="flex h-[39px] items-center gap-2 border-b border-neutral-50 px-3 last:border-0 dark:border-neutral-800/50"
               >
                 <div className="h-3 w-20 shrink-0 rounded bg-neutral-100 dark:bg-neutral-800" />
                 <div className="h-3 min-w-0 flex-1 rounded bg-neutral-100 dark:bg-neutral-800" />
@@ -258,24 +264,6 @@ function AdminPageSkeleton() {
                 <div className="h-3 w-14 shrink-0 rounded bg-neutral-100 dark:bg-neutral-800" />
                 <div className="h-3 w-14 shrink-0 rounded bg-neutral-100 dark:bg-neutral-800" />
                 <div className="h-6 w-14 shrink-0 rounded bg-neutral-100 dark:bg-neutral-800" />
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section>
-          <div className="mb-4 h-3 w-36 rounded bg-neutral-200 dark:bg-neutral-800" />
-          <div className="space-y-2">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="flex items-center justify-between gap-4 border border-neutral-100 rounded p-3 dark:border-neutral-800"
-              >
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="h-4 max-w-md rounded bg-neutral-200 dark:bg-neutral-800" />
-                  <div className="h-3 max-w-sm rounded bg-neutral-100 dark:bg-neutral-800" />
-                </div>
-                <div className="h-7 w-[4.5rem] shrink-0 rounded bg-neutral-100 dark:bg-neutral-800" />
               </div>
             ))}
           </div>
@@ -427,7 +415,7 @@ export default function AdminPage() {
         : "Search featured sites…";
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-4xl overflow-x-clip px-4 py-8 [scrollbar-gutter:stable]">
+    <main className={ADMIN_MAIN_CLASS}>
       <div className="mb-8 flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h1 className="text-lg font-medium">Admin</h1>
         <Link
@@ -517,8 +505,8 @@ export default function AdminPage() {
           value={activeTab}
           onChange={setActiveTab}
           ariaLabel="Admin sections"
-          className="w-full shrink-0 sm:max-w-[19rem] sm:!h-8 !min-h-8 !py-1"
-          labelClassName="px-1.5 py-1 text-[11px] font-medium leading-none"
+          className="w-full shrink-0 sm:w-[22rem]"
+          labelClassName="px-3 text-xs font-medium"
         />
       </div>
 

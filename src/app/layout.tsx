@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import Script from "next/script";
 import { Nav } from "@/components/nav";
 import { Footer } from "@/components/footer";
+import { SITES_VIEW_MODE_INIT_SCRIPT } from "@/lib/sites-view-mode";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -32,7 +33,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="scheme-light-dark">
+    // suppressHydrationWarning: the inline script below sets data-sites-view before hydration.
+    <html lang="en" className="scheme-light-dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: SITES_VIEW_MODE_INIT_SCRIPT }} />
+      </head>
       <body
         className={`${inter.className} flex min-h-screen w-full min-w-0 flex-col`}
       >

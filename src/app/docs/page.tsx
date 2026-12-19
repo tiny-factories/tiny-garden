@@ -163,18 +163,6 @@ const templates: {
     ],
   },
   {
-    id: "ecommerce",
-    name: "Shop",
-    summary: "Product-style sections: big imagery, description copy, CTAs.",
-    notes: [
-      "Image: original URL and optional caption from title.",
-      "Text: product-style HTML body.",
-      "Link: prominent button using link title or “View Link”, optional description as subtext.",
-      "Media: embed.",
-      "Attachment: preview + download, with media/PDF rendering when source allows embedding.",
-    ],
-  },
-  {
     id: "campaign",
     name: "Campaign",
     summary: "Marketing sections with strong titles and descriptions.",
