@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { SITE_CARD_GRID_CLASS } from "@/lib/site-card-grid";
-import { loadTemplatesFromDisk } from "@/lib/templates-manifest";
+import { loadPickableTemplates } from "@/lib/templates-manifest";
 
 export default async function TemplatesPage() {
-  const rows = await loadTemplatesFromDisk();
+  const rows = await loadPickableTemplates();
 
   return (
     <main className="min-h-screen w-full min-w-0 max-w-4xl mx-auto px-4 py-16 bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100 font-sans">

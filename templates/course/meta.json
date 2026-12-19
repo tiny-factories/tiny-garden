@@ -1,4 +1,5 @@
 {
   "name": "Course",
-  "description": "Module-based syllabus and resource layout for classes, workshops, and learning tracks."
+  "description": "Module-based syllabus and resource layout for classes, workshops, and learning tracks.",
+  "hidden": true
 }

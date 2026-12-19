@@ -12,6 +12,8 @@ import { SegmentedControl } from "@/components/toolbar";
 import { SiteChannelSettingsCard } from "@/components/site-channel-settings-card";
 import { SiteSettingsSkeleton } from "@/components/sites-dashboard-skeletons";
 import { PlantIconFrame, SitePreviewColumn } from "@/components/site-preview-column";
+import { BuildIssueNotice } from "@/components/build-issue-notice";
+import { describeBuildError } from "@/lib/build-error-display";
 import {
   DEFAULT_THEME_COLORS,
   DEFAULT_THEME_FONTS,
@@ -33,12 +35,16 @@ interface Site {
   customDomain: string | null;
   domainVerified: boolean;
   lastBuiltAt: string | null;
+  /** Set when the last build failed; cleared on success. */
+  lastBuildError: string | null;
 }
 
 interface Template {
   id: string;
   name: string;
   description: string;
+  /** Retired: only listed for the site that already uses it. */
+  hidden?: boolean;
 }
 
 interface AccountInfo {
@@ -184,6 +190,8 @@ export default function SiteSettingsPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [site, setSite] = useState<Site | null>(null);
+  const [retryingBuild, setRetryingBuild] = useState(false);
+  const [retryBuildMessage, setRetryBuildMessage] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<string>("");
@@ -364,7 +372,9 @@ export default function SiteSettingsPage() {
           setAccount(acc as AccountInfo);
         }
         if (Array.isArray(tmpls)) {
-          setTemplates(tmpls as Template[]);
+          setTemplates(
+            (tmpls as Template[]).filter((t) => !t.hidden || t.id === s?.template)
+          );
         }
         if (domain && typeof domain === "object" && !("error" in domain && domain.error)) {
           setDomainStatus(domain);
@@ -402,6 +412,46 @@ export default function SiteSettingsPage() {
       cancelled = true;
     };
   }, [id]);
+
+  async function handleRetryBuild() {
+    if (typeof id !== "string") return;
+    setRetryingBuild(true);
+    setRetryBuildMessage(null);
+    try {
+      const res = await fetch(`/api/sites/${id}/build`, { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        // 429 = build cooldown/quota; the route's message explains when to try again.
+        if (res.status === 429 && data && typeof data.error === "string") {
+          setRetryBuildMessage(data.error);
+        }
+      }
+      const list = await fetch(`/api/sites`).then((r) => (r.ok ? r.json() : null));
+      if (Array.isArray(list)) {
+        setUserSites(list);
+        const s = list.find((x: Site) => x.id === id);
+        if (s) setSite(s);
+      }
+      setPreviewRev((n) => n + 1);
+      track(res.ok ? "rebuild-completed" : "rebuild-failed", {
+        subdomain: site?.subdomain ?? "",
+        source: "build-issue-notice",
+      });
+    } catch {
+      setRetryBuildMessage("Couldn't reach tiny.garden. Check your connection and try again.");
+    } finally {
+      setRetryingBuild(false);
+    }
+  }
+
+  function scrollToChannelPicker() {
+    setActiveTab("settings");
+    window.setTimeout(() => {
+      document
+        .getElementById("site-channel-settings")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 50);
+  }
 
   async function handleSave() {
     const parsed = parseThemeCss(themeCssDraft);
@@ -578,6 +628,26 @@ export default function SiteSettingsPage() {
               labelClassName="px-3 text-xs font-medium"
             />
         </div>
+
+        {(() => {
+          const issue = describeBuildError(site.lastBuildError, {
+            hasLiveVersion: site.published && Boolean(site.lastBuiltAt),
+          });
+          if (!issue) return null;
+          return (
+            <div className="shrink-0 space-y-1">
+              <BuildIssueNotice
+                issue={issue}
+                onRetry={handleRetryBuild}
+                retrying={retryingBuild}
+                onChooseChannel={scrollToChannelPicker}
+              />
+              {retryBuildMessage ? (
+                <p className="px-1 text-xs text-neutral-500 dark:text-neutral-400">{retryBuildMessage}</p>
+              ) : null}
+            </div>
+          );
+        })()}
 
         <div className="outline-none flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 md:flex-row md:items-stretch md:gap-6">
@@ -818,14 +888,16 @@ export default function SiteSettingsPage() {
                 )}
               </div>
 
+              <div id="site-channel-settings" className="scroll-mt-4">
               <SiteChannelSettingsCard
                 siteId={id}
                 channelSlug={site.channelSlug}
                 channelTitle={site.channelTitle}
                 otherSitesChannelSlugs={otherSitesChannelSlugs}
                 onChannelUpdated={async ({ channelSlug, channelTitle }) => {
+                  // Server clears lastBuildError on channel change and rebuilds in the background.
                   setSite((prev) =>
-                    prev ? { ...prev, channelSlug, channelTitle } : prev
+                    prev ? { ...prev, channelSlug, channelTitle, lastBuildError: null } : prev
                   );
                   setUserSites((prev) =>
                     prev.map((s) =>
@@ -860,6 +932,7 @@ export default function SiteSettingsPage() {
                   }
                 }}
               />
+              </div>
                 </div>
               </div>
               )}

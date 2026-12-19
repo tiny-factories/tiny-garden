@@ -5,6 +5,11 @@ export interface TemplateListItem {
   id: string;
   name: string;
   description: string;
+  /**
+   * Retired template (`"hidden": true` in meta.json): left out of every picker and
+   * the public gallery, but still valid for builds so existing sites keep working.
+   */
+  hidden: boolean;
 }
 
 /**
@@ -25,11 +30,13 @@ export async function loadTemplatesFromDisk(): Promise<TemplateListItem[]> {
         const meta = JSON.parse(await fs.readFile(metaPath, "utf-8")) as {
           name?: string;
           description?: string;
+          hidden?: boolean;
         };
         templates.push({
           id: entry.name,
           name: typeof meta.name === "string" ? meta.name : entry.name,
           description: typeof meta.description === "string" ? meta.description : "",
+          hidden: meta.hidden === true,
         });
       } catch {
         // skip directories without readable meta.json
@@ -43,6 +50,12 @@ export async function loadTemplatesFromDisk(): Promise<TemplateListItem[]> {
   }
 }
 
+/** Templates offered for new sites and shown in the gallery (excludes retired ones). */
+export async function loadPickableTemplates(): Promise<TemplateListItem[]> {
+  return (await loadTemplatesFromDisk()).filter((t) => !t.hidden);
+}
+
+/** Includes retired templates on purpose: existing sites on them must still build. */
 export async function isKnownTemplateSlug(slug: string): Promise<boolean> {
   if (!slug || typeof slug !== "string") return false;
   const list = await loadTemplatesFromDisk();

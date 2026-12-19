@@ -7,35 +7,42 @@
   <link rel="stylesheet" href="style.css">
   <style>{{{site.custom_css}}}</style>
 </head>
-<body class="lib-body">
-  <header class="lib-header">
-    <h1>{{channel.title}}</h1>
-    {{#if channel.description}}<p>{{channel.description}}</p>{{/if}}
+<body class="lib">
+  <header class="tg-intro">
+    <h1 class="tg-intro-title">{{channel.title}}</h1>
+    {{#if channel.description}}<p class="tg-intro-description">{{channel.description}}</p>{{/if}}
+    <p class="tg-intro-meta tg-label">
+      <a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}}</a> · {{channel.length}} blocks
+    </p>
   </header>
-  <main class="lib-main">
+
+  <main class="lib-catalog">
+    <div class="lib-head tg-label" aria-hidden="true">
+      <span>Title</span><span>Type</span><span>Added</span>
+    </div>
     {{#each blocks}}
-      <article class="lib-row">
-        <div class="lib-col lib-col-title">
-          {{#if title}}{{title}}{{else}}Untitled{{/if}}
+      <details class="lib-entry">
+        <summary class="lib-row">
+          <span class="lib-name">
+            {{#if image.square}}<img class="lib-thumb" src="{{image.square}}" alt="" loading="lazy">
+            {{else}}{{#if link.thumbnail}}<img class="lib-thumb" src="{{link.thumbnail}}" alt="" loading="lazy">
+            {{else}}{{#if attachment.preview_url}}<img class="lib-thumb" src="{{attachment.preview_url}}" alt="" loading="lazy">
+            {{else}}<span class="lib-thumb lib-thumb--empty" aria-hidden="true"></span>{{/if}}{{/if}}{{/if}}
+            <span class="lib-title">{{#if title}}{{title}}{{else}}{{#if link.title}}{{link.title}}{{else}}Untitled{{/if}}{{/if}}</span>
+          </span>
+          <span class="lib-type tg-label">{{#if (eq type "attachment")}}{{attachment.type_label}}{{else}}{{type}}{{/if}}</span>
+          <time class="lib-date tg-label" datetime="{{created_at}}">{{formatDate created_at}}</time>
+        </summary>
+        <div class="lib-detail">
+          {{> block}}
         </div>
-        <div class="lib-col lib-col-type">
-          {{#if (eq type "attachment")}}
-            {{attachment.type_label}}
-          {{else}}
-            {{type}}
-          {{/if}}
-        </div>
-        <div class="lib-col lib-col-date">{{formatDate created_at}}</div>
-        <div class="lib-col lib-col-source">
-          {{#if (eq type "link")}}
-            <a href="{{link.url}}" target="_blank" rel="noopener">{{link.url}}</a>
-          {{else}}
-            {{#if source_url}}<a href="{{source_url}}" target="_blank" rel="noopener">Open</a>{{/if}}
-          {{/if}}
-        </div>
-      </article>
-      {{> block}}
+      </details>
     {{/each}}
   </main>
+
+  <footer class="tg-footer tg-label">
+    <a href="https://www.are.na/{{channel.user.slug}}/{{channel.slug}}">{{channel.title}} on Are.na</a>
+    <a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}}</a>
+  </footer>
 </body>
 </html>
