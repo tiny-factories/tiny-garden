@@ -29,5 +29,8 @@ export async function consumeOAuthStateCookie(
   const name = `${STATE_COOKIE_PREFIX}${provider}`;
   const expected = store.get(name)?.value ?? null;
   store.set(name, "", { path: "/", maxAge: 0 });
-  return Boolean(received) && received === expected;
+  if (!received || !expected) return false;
+  const a = Buffer.from(received);
+  const b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
