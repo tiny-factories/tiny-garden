@@ -23,7 +23,15 @@ import { isKnownTemplateSlug } from "./templates-manifest";
 import { registerFeatureRequestHandlebarsHelpers } from "./feature-request-status";
 import { purgeSiteCache } from "./site-cache";
 import { IMG_DIMS_CSS, registerImageHelpers } from "./template-image-helpers";
-import { buildSiteFeed, plainText, siteSeoContext, siteSeoHead, type SiteSeoContext } from "./site-seo";
+import {
+  arenaChannelUrl,
+  buildSiteFeed,
+  buildSiteLlmsTxt,
+  plainText,
+  siteSeoContext,
+  siteSeoHead,
+  type SiteSeoContext,
+} from "./site-seo";
 import {
   enrichFeatureRequestSiteData,
   registerFeatureRequestRowHelpers,
@@ -1329,11 +1337,18 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
   const iconSeed = site.iconSeed ?? seedFromSubdomain(site.subdomain);
   const faviconURI = generatePlantDataURI(iconSeed);
   const plantSVGInline = generatePlantSVG(iconSeed).replace(/"/g, "'");
+  const sourceChannelUrl = arenaChannelUrl(siteData.channel);
   const gardenFooter = `<footer style="margin-top:3rem;padding:1rem 0;border-top:1px solid #e5e5e5;text-align:center;font-size:11px;color:#999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
   <a href="https://tiny.garden" target="_blank" rel="noopener" style="color:#999;text-decoration:none;display:inline-flex;align-items:center;gap:4px">
     <span style="display:inline-block;width:16px;height:16px">${plantSVGInline}</span>
     made with tiny.garden
-  </a>
+  </a>${
+    sourceChannelUrl
+      ? `
+  <span aria-hidden="true"> · </span>
+  <a href="${Handlebars.escapeExpression(sourceChannelUrl)}" target="_blank" rel="noopener" style="color:#999;text-decoration:none">source on Are.na</a>`
+      : ""
+  }
 </footer>`;
 
   const template = Handlebars.compile(templateSource);
@@ -1349,9 +1364,9 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
     effectiveCustomCss,
     seo,
   });
-  const feedXml = buildSiteFeed(siteData, {
-    blockPages: BLOCK_PAGE_TEMPLATES.has(site.template),
-  });
+  const blockPages = BLOCK_PAGE_TEMPLATES.has(site.template);
+  const feedXml = buildSiteFeed(siteData, { blockPages });
+  const llmsTxt = buildSiteLlmsTxt(seo, { blockPages });
 
   const blobSitePrefix = `users/${site.user.arenaUsername}/sites/${site.subdomain}`;
 
@@ -1409,13 +1424,22 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       outputDir: null,
     });
 
-    await put(`${blobSitePrefix}/feed.xml`, feedXml, {
-      access: "private",
-      contentType: "application/rss+xml",
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      token: blobToken,
-    });
+    await Promise.all([
+      put(`${blobSitePrefix}/feed.xml`, feedXml, {
+        access: "private",
+        contentType: "application/rss+xml",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        token: blobToken,
+      }),
+      put(`${blobSitePrefix}/llms.txt`, llmsTxt, {
+        access: "private",
+        contentType: "text/plain",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        token: blobToken,
+      }),
+    ]);
     const blob = await put(`${blobSitePrefix}/index.html`, html, {
       access: "private",
       contentType: "text/html",
@@ -1444,6 +1468,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
     await fs.mkdir(outputDir, { recursive: true });
     await fs.writeFile(path.join(outputDir, "index.html"), html);
     await fs.writeFile(path.join(outputDir, "feed.xml"), feedXml);
+    await fs.writeFile(path.join(outputDir, "llms.txt"), llmsTxt);
 
     const emptyAssets: AssetMap = new Map();
     await emitDirectoryBlockPages({

@@ -1,8 +1,8 @@
 /**
  * Files a site host may request: pages emitted by the build (index + Directory/Feature Requests
- * block pages), the build's RSS feed, and robots/sitemap generated at serve time.
+ * block pages), the build's RSS feed and llms.txt, and robots/sitemap generated at serve time.
  */
-const ALLOWED_SITE_HTML = /^(index\.html|block-\d+\.html|feed\.xml|robots\.txt|sitemap\.xml)$/;
+const ALLOWED_SITE_HTML = /^(index\.html|block-\d+\.html|feed\.xml|llms\.txt|robots\.txt|sitemap\.xml)$/;
 
 /**
  * Resolve HTML filename from the visitor path on the wildcard host (e.g. `/`, `/block-7.html`).

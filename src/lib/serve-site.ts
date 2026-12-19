@@ -39,7 +39,7 @@ async function fetchBlob(site: ServableSite, filename: string): Promise<Response
 
 /**
  * Serve one file of a published, blob-backed site: HTML pages (streamed), plus robots.txt,
- * sitemap.xml and feed.xml (small, generated/filled per request host). All CDN-cached and
+ * sitemap.xml, feed.xml and llms.txt (small, generated/filled per request host). All CDN-cached and
  * tagged so rebuilds/domain changes purge them.
  */
 export async function serveSiteFile(
@@ -70,13 +70,17 @@ export async function serveSiteFile(
     });
   }
 
-  if (filename === "feed.xml") {
-    const res = await fetchBlob(site, "feed.xml");
-    if (!res) return notFound(); // sites built before feeds existed
+  if (filename === "feed.xml" || filename === "llms.txt") {
+    const res = await fetchBlob(site, filename);
+    if (!res) return notFound(); // sites built before these files existed
     await tagSiteResponse(site.subdomain);
-    const xml = (await res.text()).split(SITE_BASE_PLACEHOLDER).join(canonical);
-    return new NextResponse(xml, {
-      headers: { ...common, "Content-Type": "application/rss+xml; charset=utf-8" },
+    const body = (await res.text()).split(SITE_BASE_PLACEHOLDER).join(canonical);
+    return new NextResponse(body, {
+      headers: {
+        ...common,
+        "Content-Type":
+          filename === "feed.xml" ? "application/rss+xml; charset=utf-8" : "text/plain; charset=utf-8",
+      },
     });
   }
 

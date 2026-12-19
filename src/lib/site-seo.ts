@@ -33,6 +33,19 @@ export interface SiteSeoContext {
   /** First image in the channel (pre-rewrite Are.na URL — rewriteUrls maps it to the asset proxy). */
   firstImage: string;
   appUrl: string;
+  /** Are.na channel page (the site's source), when the owner slug is known. */
+  channelUrl: string;
+  author: { name: string; url: string };
+  template: string;
+  updatedAt: string;
+  blocks: TemplateBlock[];
+}
+
+/** Public Are.na URL for a channel, or "" when the owner slug is unknown. */
+export function arenaChannelUrl(channel: SiteData["channel"]): string {
+  return channel.user.slug && channel.slug
+    ? `https://www.are.na/${encodeURIComponent(channel.user.slug)}/${encodeURIComponent(channel.slug)}`
+    : "";
 }
 
 export function siteSeoContext(siteData: SiteData, appUrl: string): SiteSeoContext {
@@ -45,6 +58,16 @@ export function siteSeoContext(siteData: SiteData, appUrl: string): SiteSeoConte
     channelDescription: plainText(siteData.channel.description),
     firstImage,
     appUrl: appUrl.replace(/\/$/, ""),
+    channelUrl: arenaChannelUrl(siteData.channel),
+    author: {
+      name: siteData.channel.user.name || siteData.channel.user.slug,
+      url: siteData.channel.user.slug
+        ? `https://www.are.na/${encodeURIComponent(siteData.channel.user.slug)}`
+        : "",
+    },
+    template: siteData.site.template,
+    updatedAt: siteData.channel.updated_at,
+    blocks: siteData.blocks,
   };
 }
 
@@ -77,9 +100,141 @@ export function siteSeoHead(ctx: SiteSeoContext, page?: TemplateBlock): string {
     `<meta name="twitter:description" content="${esc(description)}">`,
     `<meta name="twitter:image" content="${esc(image)}">`,
     `<link rel="alternate" type="application/rss+xml" title="${esc(ctx.channelTitle)}" href="/feed.xml">`,
+    ctx.channelUrl ? `<link rel="alternate" type="text/html" title="Are.na channel" href="${esc(ctx.channelUrl)}">` : "",
     `<meta name="generator" content="tiny.garden">`,
+    jsonLdScript(siteJsonLd(ctx, { title, description, image }, page)),
   ];
-  return tags.join("\n") + "\n";
+  return tags.filter(Boolean).join("\n") + "\n";
+}
+
+function jsonLdScript(data: Record<string, unknown>): string {
+  return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
+}
+
+const BLOG_TEMPLATES = new Set(["blog", "feed", "timeline"]);
+const GALLERY_TEMPLATES = new Set(["portfolio", "gallery", "photography"]);
+const ARTICLE_TEMPLATES = new Set(["case-study", "document"]);
+const LD_LIST_LIMIT = 30;
+
+/** Per-template schema.org graph. Always credits the Are.na author and the source channel. */
+export function siteJsonLd(
+  ctx: SiteSeoContext,
+  meta: { title: string; description: string; image: string },
+  page?: TemplateBlock
+): Record<string, unknown> {
+  const author = ctx.author.name
+    ? { "@type": "Person", name: ctx.author.name, ...(ctx.author.url ? { url: ctx.author.url, sameAs: [ctx.author.url] } : {}) }
+    : undefined;
+  const base = {
+    name: meta.title,
+    description: meta.description,
+    ...(author ? { author } : {}),
+    ...(ctx.channelUrl ? { isBasedOn: ctx.channelUrl } : {}),
+    ...(ctx.updatedAt ? { dateModified: ctx.updatedAt } : {}),
+  };
+
+  if (page) {
+    return {
+      "@context": "https://schema.org",
+      "@type": page.type === "text" ? "Article" : "CreativeWork",
+      ...base,
+      headline: meta.title,
+      image: meta.image,
+      ...(page.created_at ? { datePublished: page.created_at } : {}),
+      isBasedOn: page.arena_url,
+      isPartOf: { "@type": "WebSite", name: ctx.channelTitle },
+    };
+  }
+
+  const blocks = ctx.blocks.slice(0, LD_LIST_LIMIT);
+  if (BLOG_TEMPLATES.has(ctx.template)) {
+    return {
+      "@context": "https://schema.org",
+      "@type": "Blog",
+      ...base,
+      blogPost: blocks
+        .filter((b) => b.type === "text" || b.title)
+        .map((b) => ({
+          "@type": "BlogPosting",
+          headline: plainText(b.title, 110) || plainText(b.description || b.content, 110) || "Untitled",
+          ...(b.created_at ? { datePublished: b.created_at } : {}),
+          url: b.arena_url,
+          ...(author ? { author } : {}),
+        })),
+    };
+  }
+  if (GALLERY_TEMPLATES.has(ctx.template)) {
+    return {
+      "@context": "https://schema.org",
+      "@type": "ImageGallery",
+      ...base,
+      image: blocks
+        .filter((b) => b.image?.display)
+        .map((b) => ({
+          "@type": "ImageObject",
+          contentUrl: b.image!.display,
+          ...(b.alt ? { name: b.alt } : {}),
+          ...(b.image!.width && b.image!.height ? { width: b.image!.width, height: b.image!.height } : {}),
+        })),
+    };
+  }
+  if (ARTICLE_TEMPLATES.has(ctx.template)) {
+    return { "@context": "https://schema.org", "@type": "Article", ...base, headline: meta.title, image: meta.image };
+  }
+  if (ctx.template === "course") {
+    return {
+      "@context": "https://schema.org",
+      "@type": "Course",
+      ...base,
+      ...(author ? { provider: author } : {}),
+    };
+  }
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    ...base,
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: ctx.blocks.length,
+      itemListElement: blocks.map((b, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: plainText(b.title, 110) || plainText(b.description || b.content, 110) || `Block ${b.id}`,
+        url: b.link?.url && /^https?:\/\//i.test(b.link.url) ? b.link.url : b.arena_url,
+      })),
+    },
+  };
+}
+
+/** https://llmstxt.org for a generated site. Site URLs use SITE_BASE_PLACEHOLDER (filled at serve time). */
+export function buildSiteLlmsTxt(ctx: SiteSeoContext, opts: { blockPages: boolean; limit?: number }): string {
+  const lines = ctx.blocks.slice(0, opts.limit ?? 500).map((b) => {
+    const name = plainText(b.title, 120) || plainText(b.description || b.content, 80) || `Block ${b.id}`;
+    const external = [b.link?.url, b.source_url].find((u) => u && /^https?:\/\//i.test(u));
+    const url = opts.blockPages ? `${SITE_BASE_PLACEHOLDER}/block-${b.id}.html` : external || b.arena_url;
+    const desc = plainText(b.description || (b.title ? b.content : ""), 200);
+    return `- [${name.replace(/[[\]]/g, "")}](${url})${desc ? `: ${desc}` : ""}`;
+  });
+  const about = [
+    ctx.author.name ? `Made by ${ctx.author.name}${ctx.author.url ? ` (${ctx.author.url})` : ""}.` : "",
+    ctx.channelUrl ? `Source: the Are.na channel ${ctx.channelUrl}.` : "",
+    "Published with tiny.garden (https://tiny.garden).",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return `# ${ctx.channelTitle}
+
+${ctx.channelDescription ? `> ${ctx.channelDescription}\n\n` : ""}${about}
+
+## Contents
+
+${lines.join("\n")}
+
+## Optional
+
+- [RSS feed](${SITE_BASE_PLACEHOLDER}/feed.xml)
+- [Sitemap](${SITE_BASE_PLACEHOLDER}/sitemap.xml)
+`;
 }
 
 const xmlEsc = (s: string) =>

@@ -5,6 +5,8 @@ import { Nav } from "@/components/nav";
 import { Footer } from "@/components/footer";
 import { SITES_VIEW_MODE_INIT_SCRIPT } from "@/lib/sites-view-mode";
 import { APP_URL, SITE_DESCRIPTION } from "@/lib/seo";
+import { SAME_AS } from "@/lib/product-facts";
+import { JsonLd } from "@/components/json-ld";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -43,6 +45,29 @@ export default function RootLayout({
       <body
         className={`${inter.className} flex min-h-screen w-full min-w-0 flex-col`}
       >
+        <JsonLd
+          data={{
+            "@context": "https://schema.org",
+            "@graph": [
+              {
+                "@type": "Organization",
+                "@id": `${APP_URL}/#organization`,
+                name: "tiny.garden",
+                url: APP_URL,
+                logo: `${APP_URL}/icon.svg`,
+                sameAs: SAME_AS,
+              },
+              {
+                "@type": "WebSite",
+                "@id": `${APP_URL}/#website`,
+                name: "tiny.garden",
+                url: APP_URL,
+                description: SITE_DESCRIPTION,
+                publisher: { "@id": `${APP_URL}/#organization` },
+              },
+            ],
+          }}
+        />
         <Nav />
         <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col">{children}</div>
         <Footer />
