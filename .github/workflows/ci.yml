@@ -6,6 +6,9 @@ on:
   push:
     branches: [preview]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -27,7 +30,8 @@ jobs:
           node-version: "22"
           cache: npm
 
-      - run: npm ci
+      - name: Install
+        run: npm ci
 
       - name: Typecheck
         run: npm run typecheck
@@ -41,3 +45,7 @@ jobs:
       - name: Migration check
         if: github.event_name == 'pull_request'
         run: node scripts/check-migrations.mjs origin/${{ github.base_ref }}
+
+      # Prod dependencies only. Raise to `high` once Next 16 removes the bundled postcss advisory.
+      - name: Audit
+        run: npm audit --omit=dev --audit-level=critical
