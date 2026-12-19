@@ -1,9 +1,20 @@
-import { PrismaClient } from "@prisma/client";
-import { Prisma } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { Prisma, PrismaClient } from "@/generated/prisma/client";
 
 const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
 
-export const prisma = globalForPrisma.prisma || new PrismaClient();
+function createPrismaClient(): PrismaClient {
+  // Prisma 7 talks to Postgres through the `pg` driver. Runtime uses the pooled DATABASE_URL.
+  const adapter = new PrismaPg({
+    connectionString: process.env.DATABASE_URL,
+    // pg defaults to no connect timeout (Prisma 6 used 5s). Allow for Neon cold starts.
+    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 30_000,
+  });
+  return new PrismaClient({ adapter });
+}
+
+export const prisma = globalForPrisma.prisma || createPrismaClient();
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
@@ -14,14 +25,19 @@ const TRANSIENT_PRISMA_CODES = new Set([
   "P1017", // Server has closed the connection
 ]);
 
+/** Network-level failures surfaced by the `pg` driver (Prisma 7 driver adapter). */
+const TRANSIENT_DRIVER_ERRORS =
+  /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|Connection terminated|timeout exceeded when trying to connect|Can't reach database/i;
+
 function isTransientPrismaError(error: unknown): boolean {
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    return TRANSIENT_PRISMA_CODES.has(error.code);
+    if (TRANSIENT_PRISMA_CODES.has(error.code)) return true;
   }
   if (error instanceof Prisma.PrismaClientInitializationError) {
     return true;
   }
-  return false;
+  const message = error instanceof Error ? `${error.message} ${(error as { code?: string }).code ?? ""}` : "";
+  return TRANSIENT_DRIVER_ERRORS.test(message);
 }
 
 /**
