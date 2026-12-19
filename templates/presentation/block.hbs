@@ -1,7 +1,7 @@
 {{#if (eq type "image")}}
   <div class="pres-slide-inner pres-slide--image">
     <figure class="pres-figure">
-      <img src="{{image.original}}"{{imgDims}} alt="{{title}}" loading="lazy">
+      <img src="{{image.original}}"{{imgDims}} alt="{{alt}}" loading="lazy">
       {{#if title}}<figcaption class="pres-caption">{{title}}</figcaption>{{/if}}
     </figure>
   </div>

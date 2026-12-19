@@ -13,6 +13,7 @@
 <body class="photo-body">
   <div class="grid-lines" aria-hidden="true"></div>
 
+  <h1 style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">{{channel.title}}</h1>
   <header class="photo-top">
     <div class="logo">{{channel.title}}{{#if site.built_at}} // {{formatYear site.built_at}}{{/if}}</div>
     <div class="photo-top__center">{{#if channel.description}}{{channel.description}}{{else}}Portfolio{{/if}}</div>

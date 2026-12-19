@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { LandingFeatures } from "@/components/landing-features";
@@ -11,6 +12,12 @@ import { TemplateTicker } from "@/components/template-ticker";
 import { prisma } from "@/lib/db";
 import { getTemplateDisplayNames } from "@/lib/template-display-names";
 import { FeaturedSitesGallery } from "@/components/featured-sites-gallery";
+import { pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  ...pageMetadata({ title: "tiny.garden", description: SITE_DESCRIPTION, path: "/" }),
+  title: { absolute: "tiny.garden: turn Are.na channels into websites" },
+};
 
 interface FeaturedSite {
   id: string;

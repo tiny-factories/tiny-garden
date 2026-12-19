@@ -3,6 +3,14 @@ import { ArrowUpRight } from "lucide-react";
 import { SITE_CARD_GRID_CLASS } from "@/lib/site-card-grid";
 import { loadPickableTemplates } from "@/lib/templates-manifest";
 import { USER_CONTENT_IFRAME_SANDBOX } from "@/lib/user-content-headers";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+  title: "Templates",
+  description:
+    "Browse every tiny.garden template, including blog, gallery, portfolio, timeline and more, each rendered live from a real Are.na channel.",
+  path: "/templates",
+});
 
 export default async function TemplatesPage() {
   const rows = await loadPickableTemplates();

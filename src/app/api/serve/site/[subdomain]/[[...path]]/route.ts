@@ -3,24 +3,18 @@ import fs from "fs/promises";
 import path from "path";
 import { prisma } from "@/lib/db";
 import { servedSiteSecurityHeaders } from "@/lib/user-content-headers";
-import { SITE_CACHE_CONTROL, tagSiteResponse } from "@/lib/site-cache";
-import {
-  blobUrlForSiblingSiteFile,
-  filenameFromServePath,
-  filenameFromVisitorPath,
-} from "@/lib/site-static-html";
+import { serveSiteFile } from "@/lib/serve-site";
+import { filenameFromVisitorPath } from "@/lib/site-static-html";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: Promise<{ subdomain: string }> }
+  { params }: { params: Promise<{ subdomain: string; path?: string[] }> }
 ) {
-  const { subdomain } = await params;
-  const servePrefix = `/api/serve/${subdomain}`;
-  const visitorPath = req.headers.get("x-tiny-garden-site-path");
-  const requestedName =
-    visitorPath !== null
-      ? filenameFromVisitorPath(visitorPath)
-      : filenameFromServePath(req.nextUrl.pathname, servePrefix);
+  const { subdomain, path: pathParts } = await params;
+  // Middleware forwards the visitor path; fall back to the catch-all segments.
+  const requestedName = filenameFromVisitorPath(
+    req.headers.get("x-tiny-garden-site-path") ?? `/${(pathParts ?? []).join("/")}`
+  );
   if (requestedName === null) {
     return new NextResponse("Not found", { status: 404 });
   }
@@ -28,36 +22,22 @@ export async function GET(
   // Check if site exists and is published
   const site = await prisma.site.findUnique({
     where: { subdomain },
-    select: { blobUrl: true, published: true },
+    select: {
+      blobUrl: true,
+      published: true,
+      subdomain: true,
+      customDomain: true,
+      domainVerified: true,
+      lastBuiltAt: true,
+    },
   });
 
   if (!site?.published) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  if (site?.blobUrl) {
-    const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
-    const targetUrl =
-      requestedName === "index.html"
-        ? site.blobUrl
-        : blobUrlForSiblingSiteFile(site.blobUrl, requestedName);
-
-    const res = await fetch(targetUrl, {
-      headers: blobToken ? { Authorization: `Bearer ${blobToken}` } : {},
-    });
-    if (!res.ok || !res.body) return new NextResponse("Not found", { status: 404 });
-
-    // Cached at the CDN and purged by tag when the site is rebuilt/unpublished/deleted.
-    await tagSiteResponse(subdomain);
-    const etag = res.headers.get("etag");
-    return new NextResponse(res.body, {
-      headers: {
-        ...servedSiteSecurityHeaders(req.headers),
-        "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": SITE_CACHE_CONTROL,
-        ...(etag ? { ETag: etag } : {}),
-      },
-    });
+  if (site.blobUrl) {
+    return serveSiteFile(req, { ...site, blobUrl: site.blobUrl }, requestedName);
   }
 
   // Fallback: serve from local filesystem (dev)
@@ -78,6 +58,7 @@ export async function GET(
       ".css": "text/css",
       ".js": "application/javascript",
       ".json": "application/json",
+      ".xml": "application/xml; charset=utf-8",
       ".png": "image/png",
       ".jpg": "image/jpeg",
       ".svg": "image/svg+xml",

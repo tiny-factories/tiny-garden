@@ -12,6 +12,12 @@ export function Footer() {
       </div>
       <div className="flex min-w-0 items-center justify-end gap-4">
         <Link
+          href="/templates"
+          className="text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors shrink-0"
+        >
+          Templates
+        </Link>
+        <Link
           href="/docs"
           className="text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 transition-colors shrink-0"
         >

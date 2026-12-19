@@ -1,4 +1,12 @@
 import Link from "next/link";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+  title: "About",
+  description:
+    "Why tiny.garden exists: a small, calm way to publish Are.na channels as websites, inspired by Small Victories. Built by Tiny Factories.",
+  path: "/about",
+});
 
 export default function About() {
   return (
