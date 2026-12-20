@@ -1,3 +1,5 @@
+import { revalidateTag } from "next/cache";
+import { TEMPLATE_EXAMPLES_CACHE_TAG } from "@/lib/template-example-token";
 import { NextRequest, NextResponse } from "next/server";
 import { ArenaClient } from "@/lib/arena";
 import { getSession } from "@/lib/session";
@@ -125,6 +127,7 @@ export async function PUT(req: NextRequest) {
       create: { templateSlug, channelSlug: null, channelTitle: null },
       update: { channelSlug: null, channelTitle: null },
     });
+    revalidateTag(TEMPLATE_EXAMPLES_CACHE_TAG);
     return NextResponse.json({ ok: true, templateSlug, channelSlug: null });
   }
 
@@ -163,6 +166,7 @@ export async function PUT(req: NextRequest) {
       channelTitle: channel.title,
     },
   });
+  revalidateTag(TEMPLATE_EXAMPLES_CACHE_TAG);
 
   return NextResponse.json({
     ok: true,

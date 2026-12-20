@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
 
   const user = await prisma.user.findUniqueOrThrow({
     where: { id: auth.userId },
-    include: { subscription: true, sites: { select: { id: true } } },
+    include: { subscription: true, _count: { select: { sites: true } } },
   });
 
   const plan = user.subscription?.plan || "free";
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
     isFriend: user.isFriend,
     plan,
     subscriptionStatus: user.subscription?.status || "active",
-    siteCount: user.sites.length,
+    siteCount: user._count.sites,
     createdAt: user.createdAt,
   });
 }

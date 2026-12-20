@@ -24,9 +24,6 @@ function CliFeature({
   );
 }
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
-
 export default async function CliPage() {
   return (
     <main className="min-h-screen">

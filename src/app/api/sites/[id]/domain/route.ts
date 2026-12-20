@@ -8,6 +8,7 @@ import {
 } from "@/lib/vercel";
 import { getRequestAuth } from "@/lib/request-auth";
 import { hasOwnershipTxt, ownershipTxtRecord } from "@/lib/domain-ownership";
+import { purgeSiteCache } from "@/lib/site-cache";
 
 async function getSiteForUser(id: string, userId: string) {
   const site = await prisma.site.findUnique({
@@ -194,6 +195,7 @@ export async function DELETE(
     where: { id },
     data: { customDomain: null, domainVerified: false },
   });
+  await purgeSiteCache(site.subdomain, { hard: true });
 
   return NextResponse.json({ success: true });
 }

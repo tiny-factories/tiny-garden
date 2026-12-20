@@ -158,7 +158,8 @@ export function FeaturedSitesGallery({
       subdomain,
       channelTitle,
       arenaUsername,
-      serveHref: `/api/serve/${subdomain}`,
+      // The live site on its own origin (never served from the app host).
+      serveHref: `https://${subdomain}.${host}`,
       fullHost: `${subdomain}.${host}`,
       desc: !hasLive ? (item as Ph).desc : undefined,
     };
@@ -208,7 +209,7 @@ export function FeaturedSitesGallery({
                 {hasLive && activeSubdomain ? (
                   <iframe
                     key={activeSubdomain}
-                    src={`/api/serve/${activeSubdomain}`}
+                    src={`https://${activeSubdomain}.${host}`}
                     sandbox={USER_CONTENT_IFRAME_SANDBOX}
                     className="pointer-events-none absolute inset-0 h-[200%] w-[200%] origin-top-left scale-50"
                     title={`Live preview: ${activeChannelTitle}`}

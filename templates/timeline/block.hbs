@@ -7,7 +7,7 @@
 
     {{#if (eq type "image")}}
       <figure class="sv-tl-entry-image">
-        <img src="{{image.display}}" alt="{{title}}" loading="lazy">
+        <img src="{{image.display}}"{{imgDims}} alt="{{title}}" loading="lazy">
       </figure>
       {{#if title}}
         <h2 class="sv-tl-entry-title">{{title}}</h2>
@@ -53,7 +53,7 @@
 
     {{#if (eq type "attachment")}}
       {{#if image.display}}
-        <img class="sv-tl-entry-img" src="{{image.display}}" alt="{{attachment.alt_text}}" loading="lazy">
+        <img class="sv-tl-entry-img" src="{{image.display}}"{{imgDims}} alt="{{attachment.alt_text}}" loading="lazy">
       {{else}}
         {{#if attachment.preview_url}}
           {{#if (eq attachment.kind "video")}}

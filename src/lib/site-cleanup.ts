@@ -3,6 +3,7 @@ import path from "path";
 import { del, list } from "@vercel/blob";
 import Stripe from "stripe";
 import { removeDomainFromVercel } from "@/lib/vercel";
+import { purgeSiteCache } from "@/lib/site-cache";
 
 /** Same prefix build.ts writes to: users/<arenaUsername>/sites/<subdomain>/ */
 function siteBlobPrefix(arenaUsername: string, subdomain: string): string {
@@ -52,6 +53,7 @@ export async function cleanupSiteResources(site: {
   }
   await deleteSiteBlobs(site.arenaUsername, site.subdomain);
   await deleteLocalGenerated(site.subdomain);
+  await purgeSiteCache(site.subdomain, { hard: true });
 }
 
 /** Cancel a Stripe subscription immediately (account deletion). No-op if Stripe isn't configured. */

@@ -2,7 +2,7 @@
 
   {{#if (eq type "image")}}
     <figure class="sv-homepage-block-image">
-      <img src="{{image.display}}" data-original="{{image.original}}" alt="{{title}}" loading="lazy">
+      <img src="{{image.display}}"{{imgDims}} data-original="{{image.original}}" alt="{{title}}" loading="lazy">
     </figure>
     {{#if title}}
       <p class="sv-homepage-block-caption">{{title}}</p>

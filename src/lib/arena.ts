@@ -117,13 +117,19 @@ export class ArenaApiError extends Error {
   }
 }
 
+/** A hung Are.na request must not eat a whole function's time budget (builds run serially). */
+const ARENA_REQUEST_TIMEOUT_MS = 15_000;
+
 export class ArenaClient {
   private token: string;
   private lastRequestAt = 0;
   private minInterval = 300; // ms between requests
+  private maxRateLimitWaitMs: number;
 
-  constructor(token: string) {
+  /** `maxRateLimitWaitMs`: cap on the 429 back-off (lower it in batch jobs like cron). */
+  constructor(token: string, opts: { maxRateLimitWaitMs?: number } = {}) {
     this.token = token;
+    this.maxRateLimitWaitMs = opts.maxRateLimitWaitMs ?? 60_000;
   }
 
   private async fetch<T>(path: string, params?: Record<string, string>): Promise<T> {
@@ -142,6 +148,7 @@ export class ArenaClient {
 
     let res = await fetch(url.toString(), {
       headers: { Authorization: `Bearer ${this.token}` },
+      signal: AbortSignal.timeout(ARENA_REQUEST_TIMEOUT_MS),
     });
 
     // Are.na returns short-lived 500/502/503/504 during incidents; retry with backoff
@@ -161,7 +168,7 @@ export class ArenaClient {
     if (res.status === 429) {
       const resetHeader = res.headers.get("X-RateLimit-Reset");
       const resetAt = resetHeader ? parseInt(resetHeader, 10) * 1000 : Date.now() + 60000;
-      const waitMs = Math.min(Math.max(resetAt - Date.now(), 1000), 60000);
+      const waitMs = Math.min(Math.max(resetAt - Date.now(), 1000), this.maxRateLimitWaitMs);
       console.warn(`Are.na rate limited on ${path}, waiting ${waitMs}ms`);
       await sleep(waitMs);
 
@@ -169,6 +176,7 @@ export class ArenaClient {
       this.lastRequestAt = Date.now();
       const retryRes = await fetch(url.toString(), {
         headers: { Authorization: `Bearer ${this.token}` },
+        signal: AbortSignal.timeout(ARENA_REQUEST_TIMEOUT_MS),
       });
       if (!retryRes.ok) {
         const body = await retryRes.text();

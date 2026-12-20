@@ -926,6 +926,7 @@ export default function SitesPage() {
                             <iframe
                               src={`https://${site.subdomain}.${siteDomain}`}
                               sandbox={USER_CONTENT_IFRAME_SANDBOX}
+                              loading="lazy"
                               className="w-[200%] h-[200%] origin-top-left scale-50 pointer-events-none"
                               tabIndex={-1}
                               title={`Preview of ${site.channelTitle}`}

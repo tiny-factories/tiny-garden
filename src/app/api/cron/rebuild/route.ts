@@ -86,7 +86,16 @@ async function executeCronRebuild(req: NextRequest): Promise<NextResponse> {
         orderBy: { id: "asc" },
         skip: effectiveSkip,
         take: batchSize,
-        include: { user: { include: { subscription: true } } },
+        // Only what the loop reads — not full rows (customCss etc.) for every candidate.
+        select: {
+          id: true,
+          subdomain: true,
+          userId: true,
+          channelSlug: true,
+          lastBuiltAt: true,
+          lastBuildError: true,
+          user: { select: { arenaUsername: true, arenaToken: true } },
+        },
       }),
     { label: "cron/rebuild" }
   );
@@ -157,7 +166,8 @@ async function executeCronRebuild(req: NextRequest): Promise<NextResponse> {
     }
 
     try {
-      const client = new ArenaClient(site.user.arenaToken);
+      // Short 429 back-off: one rate-limited site must not stall the whole batch.
+      const client = new ArenaClient(site.user.arenaToken, { maxRateLimitWaitMs: 10_000 });
       const channel = await client.getChannel(site.channelSlug);
       const channelUpdated = new Date(channel.updated_at);
       // A non-skippable lastBuildError (Are.na 5xx, timeout, template error) is
@@ -183,7 +193,7 @@ async function executeCronRebuild(req: NextRequest): Promise<NextResponse> {
       console.info(
         `[cron/rebuild] site=${site.subdomain} action=build_start channel_updated=${channelUpdated.toISOString()} last_built=${site.lastBuiltAt?.toISOString() ?? "null"}`
       );
-      await buildSite(site.id);
+      await buildSite(site.id, { prefetchedChannel: channel, maxRateLimitWaitMs: 10_000 });
       await new Promise((r) => setTimeout(r, 1000));
       rebuilt++;
       console.info(`[cron/rebuild] site=${site.subdomain} action=build_done`);

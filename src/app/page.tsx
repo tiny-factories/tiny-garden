@@ -72,8 +72,8 @@ function TemplatePreview({
   );
 }
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+// ISR: featured sites change rarely; the admin feature toggle calls revalidatePath("/").
+export const revalidate = 300;
 
 /** Flip to true to show the Are.na → site diagram under the hero headline. */
 const SHOW_LANDING_HERO_ANIMATION = false;
