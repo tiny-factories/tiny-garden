@@ -1,11 +1,12 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 
-export const metadata: Metadata = {
-  title: "Docs — Block rendering",
+export const metadata = pageMetadata({
+  title: "Docs: block rendering",
   description:
     "How tiny.garden maps Are.na blocks to site templates (image, text, link, media, attachment), including Gallery and other layouts.",
-};
+  path: "/docs",
+});
 
 const blockTypes = [
   {

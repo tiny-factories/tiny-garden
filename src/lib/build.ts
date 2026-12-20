@@ -23,6 +23,7 @@ import { isKnownTemplateSlug } from "./templates-manifest";
 import { registerFeatureRequestHandlebarsHelpers } from "./feature-request-status";
 import { purgeSiteCache } from "./site-cache";
 import { IMG_DIMS_CSS, registerImageHelpers } from "./template-image-helpers";
+import { buildSiteFeed, plainText, siteSeoContext, siteSeoHead, type SiteSeoContext } from "./site-seo";
 import {
   enrichFeatureRequestSiteData,
   registerFeatureRequestRowHelpers,
@@ -341,6 +342,8 @@ export interface TemplateBlock {
   type: "image" | "text" | "link" | "media" | "attachment";
   title: string;
   description: string;
+  /** Plain-text alt for images: title → description → "" (decorative). */
+  alt: string;
   created_at: string;
   updated_at: string;
   position: number;
@@ -530,6 +533,7 @@ function normalizeBlock(block: ArenaBlock): TemplateBlock {
     type: typeMap[rawType] || (block.image ? "image" : "text"),
     title: block.title || "",
     description: arenaPlainText(block.description),
+    alt: plainText(block.title, 200) || plainText(arenaPlainText(block.description), 200),
     created_at: block.created_at,
     updated_at: block.updated_at,
     position: block.position,
@@ -874,7 +878,9 @@ function applyStaticPageFinishes(
     themeFontLinks: string;
     themeOverrideCss: string;
     effectiveCustomCss: string;
-  }
+    seo?: SiteSeoContext | null;
+  },
+  page?: TemplateBlock
 ): string {
   let out = html;
   if (opts.styleContent) {
@@ -885,7 +891,7 @@ function applyStaticPageFinishes(
   }
   out = out.replace(
     "</head>",
-    `<link rel="icon" type="image/svg+xml" href="${opts.faviconURI}">\n${IMG_DIMS_CSS}\n</head>`
+    `${opts.seo ? siteSeoHead(opts.seo, page) : ""}<link rel="icon" type="image/svg+xml" href="${opts.faviconURI}">\n${IMG_DIMS_CSS}\n</head>`
   );
   if (out.includes("</body>")) {
     out = out.replace("</body>", `${opts.gardenFooter}\n</body>`);
@@ -912,6 +918,8 @@ function applyStaticPageFinishes(
 }
 
 const BLOCK_PAGE_UPLOAD_CONCURRENCY = 8;
+/** Templates that emit one static `block-N.html` page per block. */
+const BLOCK_PAGE_TEMPLATES = new Set(["directory", "feature-requests"]);
 
 /** Render one static page per block, then upload/write them in small concurrent batches. */
 async function writeBlockPages(
@@ -933,7 +941,7 @@ async function writeBlockPages(
       { ...params.siteData, block, styles: params.styleContent },
       { partials }
     );
-    pageHtml = applyStaticPageFinishes(pageHtml, finishOpts);
+    pageHtml = applyStaticPageFinishes(pageHtml, finishOpts, block);
     if (params.assetMap.size > 0) {
       pageHtml = rewriteUrls(pageHtml, params.assetMap, params.appUrl);
     }
@@ -969,6 +977,7 @@ async function emitDirectoryBlockPages(params: {
   themeFontLinks: string;
   themeOverrideCss: string;
   effectiveCustomCss: string;
+  seo: SiteSeoContext | null;
   assetMap: AssetMap;
   appUrl: string;
   blobToken: string | undefined;
@@ -990,6 +999,7 @@ async function emitDirectoryBlockPages(params: {
     themeFontLinks: params.themeFontLinks,
     themeOverrideCss: params.themeOverrideCss,
     effectiveCustomCss: params.effectiveCustomCss,
+    seo: params.seo,
   };
   await writeBlockPages(params, pageTemplate, partials, finishOpts);
 }
@@ -1004,6 +1014,7 @@ async function emitFeatureRequestsBlockPages(params: {
   themeFontLinks: string;
   themeOverrideCss: string;
   effectiveCustomCss: string;
+  seo: SiteSeoContext | null;
   assetMap: AssetMap;
   appUrl: string;
   blobToken: string | undefined;
@@ -1025,6 +1036,7 @@ async function emitFeatureRequestsBlockPages(params: {
     themeFontLinks: params.themeFontLinks,
     themeOverrideCss: params.themeOverrideCss,
     effectiveCustomCss: params.effectiveCustomCss,
+    seo: params.seo,
   };
   await writeBlockPages(params, pageTemplate, partials, finishOpts);
 }
@@ -1326,6 +1338,8 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
 
   const template = Handlebars.compile(templateSource);
   let html = template({ ...siteData, styles: styleContent }, { partials });
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://tiny.garden";
+  const seo = siteSeoContext(siteData, appUrl);
   html = applyStaticPageFinishes(html, {
     styleContent,
     faviconURI,
@@ -1333,10 +1347,13 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
     themeFontLinks,
     themeOverrideCss,
     effectiveCustomCss,
+    seo,
+  });
+  const feedXml = buildSiteFeed(siteData, {
+    blockPages: BLOCK_PAGE_TEMPLATES.has(site.template),
   });
 
   const blobSitePrefix = `users/${site.user.arenaUsername}/sites/${site.subdomain}`;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://tiny.garden";
 
   // Upload to Vercel Blob if token available, otherwise write to filesystem
   const blobToken = process.env.BLOB_READ_WRITE_TOKEN;
@@ -1367,6 +1384,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       themeFontLinks,
       themeOverrideCss,
       effectiveCustomCss,
+      seo,
       assetMap,
       appUrl,
       blobToken,
@@ -1383,6 +1401,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       themeFontLinks,
       themeOverrideCss,
       effectiveCustomCss,
+      seo,
       assetMap,
       appUrl,
       blobToken,
@@ -1390,6 +1409,13 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       outputDir: null,
     });
 
+    await put(`${blobSitePrefix}/feed.xml`, feedXml, {
+      access: "private",
+      contentType: "application/rss+xml",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      token: blobToken,
+    });
     const blob = await put(`${blobSitePrefix}/index.html`, html, {
       access: "private",
       contentType: "text/html",
@@ -1417,6 +1443,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
     const outputDir = path.join(base, site.subdomain);
     await fs.mkdir(outputDir, { recursive: true });
     await fs.writeFile(path.join(outputDir, "index.html"), html);
+    await fs.writeFile(path.join(outputDir, "feed.xml"), feedXml);
 
     const emptyAssets: AssetMap = new Map();
     await emitDirectoryBlockPages({
@@ -1429,6 +1456,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       themeFontLinks,
       themeOverrideCss,
       effectiveCustomCss,
+      seo,
       assetMap: emptyAssets,
       appUrl,
       blobToken: undefined,
@@ -1445,6 +1473,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       themeFontLinks,
       themeOverrideCss,
       effectiveCustomCss,
+      seo,
       assetMap: emptyAssets,
       appUrl,
       blobToken: undefined,

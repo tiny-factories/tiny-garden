@@ -6,7 +6,7 @@
   <div class="ev-what">
   {{#if (eq type "image")}}
     <figure class="tg-figure">
-      <img src="{{image.display}}"{{imgDims}} alt="{{title}}" loading="lazy">
+      <img src="{{image.display}}"{{imgDims}} alt="{{alt}}" loading="lazy">
     </figure>
     {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
     {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}

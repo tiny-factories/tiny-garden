@@ -142,6 +142,8 @@ export async function GET(
         where: { id },
         data: { domainVerified: verified },
       });
+      // The canonical Link header (and whether the custom host serves at all) just changed.
+      await purgeSiteCache(site.subdomain);
     }
 
     return NextResponse.json({

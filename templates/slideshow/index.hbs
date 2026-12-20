@@ -46,7 +46,7 @@
     {{#each blocks}}
       <div class="sv-slideshow-grid-item" data-goto="{{@index}}">
         {{#if (eq type "image")}}
-          <img src="{{image.square}}" alt="{{title}}" loading="lazy">
+          <img src="{{image.square}}" alt="{{alt}}" loading="lazy">
           {{#if title}}<span class="sv-grid-item-title">{{title}}</span>{{/if}}
         {{/if}}
         {{#if (eq type "text")}}

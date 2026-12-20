@@ -11,6 +11,7 @@ import {
   wildcardSiteSubdomain,
 } from "@/lib/hosts";
 import { USER_CONTENT_SANDBOX_CSP } from "@/lib/user-content-headers";
+import { NOINDEX_PATH } from "@/lib/seo";
 
 /** App-origin paths whose response body is user-generated HTML. */
 const USER_HTML_PATH = /^\/api\/(templates\/preview|sites\/[^/]+\/preview)/;
@@ -28,11 +29,21 @@ function withAppSecurityHeaders(res: NextResponse, pathname: string): NextRespon
     // /api/asset sets its own CSP per content type.
     res.headers.set("Content-Security-Policy", "frame-ancestors 'self'");
   }
+  // Keep private app pages, API responses and non-production deploys (*.vercel.app previews)
+  // out of search indexes. The OG image route stays indexable for link unfurls.
+  if (
+    (NOINDEX_PATH.test(pathname) && !pathname.startsWith("/api/og")) ||
+    (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production")
+  ) {
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
   if (process.env.NODE_ENV === "production") {
     res.headers.set("Strict-Transport-Security", "max-age=63072000");
   }
   return res;
 }
+
+const PROTECTED_PATH = /^\/(sites|site|account|admin)(\/|$)/;
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 /** Server-to-server callers that never send a browser Origin (signature-verified instead). */
@@ -82,7 +93,7 @@ export function middleware(req: NextRequest) {
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set("x-tiny-garden-site-path", pathname);
     return NextResponse.rewrite(
-      new URL(`/api/serve/${siteSub}${pathname}`, req.url),
+      new URL(`/api/serve/site/${siteSub}${pathname}`, req.url),
       { request: { headers: requestHeaders } }
     );
   }
@@ -103,7 +114,7 @@ export function middleware(req: NextRequest) {
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set("x-tiny-garden-site-path", req.nextUrl.pathname);
     return NextResponse.rewrite(
-      new URL(`/api/serve/_custom/${hostname}${req.nextUrl.pathname}`, req.url),
+      new URL(`/api/serve/domain/${hostname}${req.nextUrl.pathname}`, req.url),
       { request: { headers: requestHeaders } }
     );
   }
@@ -126,11 +137,8 @@ export function middleware(req: NextRequest) {
   }
 
   // Protect dashboard routes — require a decryptable session (not just cookie presence).
-  const isProtected =
-    req.nextUrl.pathname.startsWith("/sites") ||
-    req.nextUrl.pathname.startsWith("/site") ||
-    req.nextUrl.pathname.startsWith("/account") ||
-    req.nextUrl.pathname.startsWith("/admin");
+  // Whole path segments only — a bare prefix match would also catch /sitemap.xml.
+  const isProtected = PROTECTED_PATH.test(pathname);
 
   // Only decrypt the session where it gates access (saves work on every other request).
   const rawSession = isProtected ? req.cookies.get(SESSION_COOKIE_NAME)?.value : undefined;

@@ -10,7 +10,7 @@ const PREVIEW_HTML_FILES = /^(index\.html|block-\d+\.html)$/;
 
 /**
  * Owner-only preview of the last successful build (blob or local generated/).
- * Unlike /api/serve/[subdomain], does not require published — for dashboard iframe.
+ * Unlike /api/serve/site/[subdomain], does not require published — for dashboard iframe.
  */
 export async function GET(
   req: NextRequest,
