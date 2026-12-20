@@ -23,6 +23,8 @@ export interface BuildIssue {
   title: string;
   message: string;
   action: BuildIssueAction;
+  /** Button text when the default for the action doesn't fit (e.g. "Reconnect"). */
+  actionLabel?: string;
 }
 
 function arenaStatus(raw: string): number | null {
@@ -63,8 +65,9 @@ export function describeBuildError(
     return {
       kind: "arena-unavailable",
       title: "Couldn't reach Are.na",
-      message: `Are.na was unavailable the last time we tried to update this site.${stillOnline} This is usually temporary, so try again in a few minutes.`,
-      action: "retry",
+      message: `Are.na was unavailable the last time we tried to update this site.${stillOnline} Reconnect to pick this channel again or a different one.`,
+      action: "change-channel",
+      actionLabel: "Reconnect",
     };
   }
 

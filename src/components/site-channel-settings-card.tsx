@@ -55,6 +55,13 @@ interface SiteChannelSettingsCardProps {
   /** Other sites’ channel slugs (for “Has site” hint). Exclude the current site when building this set. */
   otherSitesChannelSlugs: Set<string>;
   onChannelUpdated: (next: { channelSlug: string; channelTitle: string }) => void;
+  /** Bump to open the picker from outside (e.g. the "Reconnect" button on a build issue). */
+  openRequest?: number;
+  /**
+   * When set, the current channel stays pickable and choosing it calls this (e.g. retry the
+   * build after Are.na was unavailable) instead of being a no-op.
+   */
+  onReselectCurrent?: () => void;
 }
 
 export function SiteChannelSettingsCard({
@@ -63,8 +70,14 @@ export function SiteChannelSettingsCard({
   channelTitle,
   otherSitesChannelSlugs,
   onChannelUpdated,
+  openRequest = 0,
+  onReselectCurrent,
 }: SiteChannelSettingsCardProps) {
   const [pickerOpen, setPickerOpen] = useState(false);
+
+  useEffect(() => {
+    if (openRequest > 0) setPickerOpen(true);
+  }, [openRequest]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -143,6 +156,7 @@ export function SiteChannelSettingsCard({
   async function applyChannel(ch: PickableChannel) {
     if (ch.slug === channelSlug) {
       setPickerOpen(false);
+      onReselectCurrent?.();
       return;
     }
     if (
@@ -277,7 +291,7 @@ export function SiteChannelSettingsCard({
                     <li key={ch.id}>
                       <button
                         type="button"
-                        disabled={busy || isCurrent}
+                        disabled={busy || (isCurrent && !onReselectCurrent)}
                         onClick={() => applyChannel(ch)}
                         className="w-full px-3 py-2.5 text-left text-sm transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-neutral-800/80"
                       >

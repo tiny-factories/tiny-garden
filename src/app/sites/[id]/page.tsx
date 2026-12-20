@@ -208,6 +208,7 @@ export default function SiteSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>("settings");
+  const [channelPickerRequest, setChannelPickerRequest] = useState(0);
   const [domainInput, setDomainInput] = useState("");
   const [domainStatus, setDomainStatus] = useState<{
     domain: string | null;
@@ -446,6 +447,7 @@ export default function SiteSettingsPage() {
 
   function scrollToChannelPicker() {
     setActiveTab("settings");
+    setChannelPickerRequest((n) => n + 1);
     window.setTimeout(() => {
       document
         .getElementById("site-channel-settings")
@@ -894,6 +896,8 @@ export default function SiteSettingsPage() {
                 channelSlug={site.channelSlug}
                 channelTitle={site.channelTitle}
                 otherSitesChannelSlugs={otherSitesChannelSlugs}
+                openRequest={channelPickerRequest}
+                onReselectCurrent={site.lastBuildError ? handleRetryBuild : undefined}
                 onChannelUpdated={async ({ channelSlug, channelTitle }) => {
                   // Server clears lastBuildError on channel change and rebuilds in the background.
                   setSite((prev) =>

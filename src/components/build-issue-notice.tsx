@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { AlertTriangle } from "lucide-react";
 import { Button } from "@/components/button";
-import type { BuildIssue } from "@/lib/build-error-display";
+import type { BuildIssue, BuildIssueAction } from "@/lib/build-error-display";
 
 /**
  * Amber notice explaining why a site's last update failed, with the one action that fixes it.
@@ -29,42 +29,50 @@ export function BuildIssueNotice({
   compact?: boolean;
   className?: string;
 }) {
-  let action: ReactNode = null;
-  if (issue.action === "login") {
-    // Plain <a>: OAuth login is a route handler redirect, not a client-side page.
-    action = (
-      <a
-        href="/api/auth/login"
-        className="inline-flex shrink-0 items-center justify-center rounded border border-amber-300 bg-white px-2.5 py-1 text-xs text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-900/50"
-      >
-        Log in again
-      </a>
-    );
-  } else if (issue.action === "change-channel" && settingsHref) {
-    action = (
-      <Button href={settingsHref} variant="secondary" size="inline" className="shrink-0 bg-white dark:bg-neutral-900">
-        Choose channel
-      </Button>
-    );
-  } else if (issue.action === "change-channel" && onChooseChannel) {
-    action = (
-      <Button variant="secondary" size="inline" className="shrink-0 bg-white dark:bg-neutral-900" onClick={onChooseChannel}>
-        Choose channel
-      </Button>
-    );
-  } else if (issue.action === "retry" && onRetry) {
-    action = (
-      <Button
-        variant="secondary"
-        size="inline"
-        className="shrink-0 bg-white disabled:opacity-60 dark:bg-neutral-900"
-        onClick={onRetry}
-        disabled={retrying}
-      >
-        {retrying ? "Updating…" : "Try again"}
-      </Button>
-    );
-  }
+  const renderAction = (kind: BuildIssueAction): ReactNode => {
+    const label = issue.actionLabel ?? "Choose channel";
+    if (kind === "login") {
+      // Plain <a>: OAuth login is a route handler redirect, not a client-side page.
+      return (
+        <a
+          href="/api/auth/login"
+          className="inline-flex shrink-0 items-center justify-center rounded border border-amber-300 bg-white px-2.5 py-1 text-xs text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-900/50"
+        >
+          Log in again
+        </a>
+      );
+    }
+    if (kind === "change-channel" && settingsHref) {
+      return (
+        <Button href={settingsHref} variant="secondary" size="inline" className="shrink-0 bg-white dark:bg-neutral-900">
+          {label}
+        </Button>
+      );
+    }
+    if (kind === "change-channel" && onChooseChannel) {
+      return (
+        <Button variant="secondary" size="inline" className="shrink-0 bg-white dark:bg-neutral-900" onClick={onChooseChannel}>
+          {label}
+        </Button>
+      );
+    }
+    if (kind === "retry" && onRetry) {
+      return (
+        <Button
+          variant="secondary"
+          size="inline"
+          className="shrink-0 bg-white disabled:opacity-60 dark:bg-neutral-900"
+          onClick={onRetry}
+          disabled={retrying}
+        >
+          {retrying ? "Updating…" : "Try again"}
+        </Button>
+      );
+    }
+    return null;
+  };
+
+  const action = renderAction(issue.action);
 
   return (
     <div
