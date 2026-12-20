@@ -25,6 +25,8 @@ export async function GET(
       customDomain: true,
       domainVerified: true,
       lastBuiltAt: true,
+      noindex: true,
+      allowAiTraining: true,
     },
   });
 

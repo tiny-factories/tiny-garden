@@ -8,6 +8,7 @@ import { getRequestAuth } from "@/lib/request-auth";
 import { guardAndRecordBuild } from "@/lib/build-limits";
 import { cleanupSiteResources } from "@/lib/site-cleanup";
 import { purgeSiteCache } from "@/lib/site-cache";
+import { normalizeLangTag } from "@/lib/site-seo";
 
 export const maxDuration = 120;
 
@@ -74,6 +75,18 @@ export async function PATCH(
     data.template = body.template;
   }
 
+  if (typeof body.noindex === "boolean") data.noindex = body.noindex;
+  if (typeof body.allowAiTraining === "boolean") data.allowAiTraining = body.allowAiTraining;
+  let langChanged = false;
+  if (body.lang !== undefined) {
+    const lang = normalizeLangTag(body.lang);
+    if (!lang) {
+      return NextResponse.json({ error: "Invalid language tag (e.g. en, fr, pt-BR)" }, { status: 400 });
+    }
+    data.lang = lang;
+    langChanged = lang !== site.lang;
+  }
+
   let channelChanged = false;
   if (typeof body.channelSlug === "string" && body.channelSlug.trim()) {
     const nextSlug = body.channelSlug.trim();
@@ -110,13 +123,21 @@ export async function PATCH(
   if (typeof data.published === "boolean" && data.published !== site.published) {
     await purgeSiteCache(site.subdomain, { hard: !data.published });
     if (site.featured) revalidatePath("/");
+  } else if (
+    (typeof data.noindex === "boolean" && data.noindex !== site.noindex) ||
+    (typeof data.allowAiTraining === "boolean" && data.allowAiTraining !== site.allowAiTraining)
+  ) {
+    // robots.txt and X-Robots-Tag are computed at serve time — just drop cached copies.
+    await purgeSiteCache(site.subdomain);
   }
 
-  if (channelChanged) {
+  // <html lang> is written into the built HTML, so a language change needs a rebuild.
+  if (channelChanged || (langChanged && site.lastBuiltAt)) {
+    const source = channelChanged ? "channel_change" : "settings_change";
     const buildGuard = await guardAndRecordBuild({
       siteId: id,
       userId: auth.userId,
-      trigger: auth.method === "token" ? "cli_channel_change" : "web_channel_change",
+      trigger: `${auth.method === "token" ? "cli" : "web"}_${source}`,
     });
     if (!buildGuard.allowed) {
       return NextResponse.json({
@@ -126,7 +147,7 @@ export async function PATCH(
     }
     after(() =>
       buildSite(id).catch((err) => {
-        console.error("Rebuild after channel change failed", id, err);
+        console.error(`Rebuild after ${source} failed`, id, err);
       })
     );
   }

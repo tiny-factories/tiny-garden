@@ -27,6 +27,7 @@ import {
   arenaChannelUrl,
   buildSiteFeed,
   buildSiteLlmsTxt,
+  applyHtmlLang,
   plainText,
   siteSeoContext,
   siteSeoHead,
@@ -887,10 +888,11 @@ function applyStaticPageFinishes(
     themeOverrideCss: string;
     effectiveCustomCss: string;
     seo?: SiteSeoContext | null;
+    lang?: string;
   },
   page?: TemplateBlock
 ): string {
-  let out = html;
+  let out = opts.lang ? applyHtmlLang(html, opts.lang) : html;
   if (opts.styleContent) {
     out = out.replace(
       /<link[^>]*rel=["']stylesheet["'][^>]*href=["']style\.css["'][^>]*\/?>/i,
@@ -986,6 +988,7 @@ async function emitDirectoryBlockPages(params: {
   themeOverrideCss: string;
   effectiveCustomCss: string;
   seo: SiteSeoContext | null;
+  lang: string;
   assetMap: AssetMap;
   appUrl: string;
   blobToken: string | undefined;
@@ -1008,6 +1011,7 @@ async function emitDirectoryBlockPages(params: {
     themeOverrideCss: params.themeOverrideCss,
     effectiveCustomCss: params.effectiveCustomCss,
     seo: params.seo,
+    lang: params.lang,
   };
   await writeBlockPages(params, pageTemplate, partials, finishOpts);
 }
@@ -1023,6 +1027,7 @@ async function emitFeatureRequestsBlockPages(params: {
   themeOverrideCss: string;
   effectiveCustomCss: string;
   seo: SiteSeoContext | null;
+  lang: string;
   assetMap: AssetMap;
   appUrl: string;
   blobToken: string | undefined;
@@ -1045,6 +1050,7 @@ async function emitFeatureRequestsBlockPages(params: {
     themeOverrideCss: params.themeOverrideCss,
     effectiveCustomCss: params.effectiveCustomCss,
     seo: params.seo,
+    lang: params.lang,
   };
   await writeBlockPages(params, pageTemplate, partials, finishOpts);
 }
@@ -1363,6 +1369,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
     themeOverrideCss,
     effectiveCustomCss,
     seo,
+    lang: site.lang,
   });
   const blockPages = BLOCK_PAGE_TEMPLATES.has(site.template);
   const feedXml = buildSiteFeed(siteData, { blockPages });
@@ -1400,6 +1407,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       themeOverrideCss,
       effectiveCustomCss,
       seo,
+      lang: site.lang,
       assetMap,
       appUrl,
       blobToken,
@@ -1417,6 +1425,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       themeOverrideCss,
       effectiveCustomCss,
       seo,
+      lang: site.lang,
       assetMap,
       appUrl,
       blobToken,
@@ -1482,6 +1491,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       themeOverrideCss,
       effectiveCustomCss,
       seo,
+      lang: site.lang,
       assetMap: emptyAssets,
       appUrl,
       blobToken: undefined,
@@ -1499,6 +1509,7 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       themeOverrideCss,
       effectiveCustomCss,
       seo,
+      lang: site.lang,
       assetMap: emptyAssets,
       appUrl,
       blobToken: undefined,
