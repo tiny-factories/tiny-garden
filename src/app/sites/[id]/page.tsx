@@ -445,6 +445,19 @@ export default function SiteSettingsPage() {
     }
   }
 
+  // "Reconnect" / "Choose channel" on the sites list links here with ?channel=pick:
+  // open the channel picker once the page has loaded, then drop the param.
+  useEffect(() => {
+    if (loading || !site) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("channel") !== "pick") return;
+    params.delete("channel");
+    const qs = params.toString();
+    window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : "") + window.location.hash);
+    scrollToChannelPicker();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading, site?.id]);
+
   function scrollToChannelPicker() {
     setActiveTab("settings");
     setChannelPickerRequest((n) => n + 1);

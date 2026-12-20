@@ -154,7 +154,7 @@ function SiteBuildIssue({
       issue={issue}
       compact
       onRetry={onRetry}
-      settingsHref={`/sites/${site.id}`}
+      settingsHref={`/sites/${site.id}?channel=pick`}
       className={className}
     />
   );
