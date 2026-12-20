@@ -12,7 +12,8 @@ import { TemplateTicker } from "@/components/template-ticker";
 import { prisma } from "@/lib/db";
 import { getTemplateDisplayNames } from "@/lib/template-display-names";
 import { FeaturedSitesGallery } from "@/components/featured-sites-gallery";
-import { pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
+import { APP_URL, pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
 
 export const metadata: Metadata = {
   ...pageMetadata({ title: "tiny.garden", description: SITE_DESCRIPTION, path: "/" }),
@@ -92,6 +93,19 @@ export default async function Home() {
   ]);
   return (
     <main className="min-h-screen">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "SoftwareApplication",
+          name: "tiny.garden",
+          url: APP_URL,
+          description: SITE_DESCRIPTION,
+          applicationCategory: "WebApplication",
+          operatingSystem: "Web",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free plan" },
+          publisher: { "@id": `${APP_URL}/#organization` },
+        }}
+      />
       {/* Hero — global Nav + Footer come from root layout */}
       <section className="max-w-3xl mx-auto px-4 pt-16 pb-20 text-center">
         <h1 className="text-3xl font-medium tracking-tight text-neutral-950 dark:text-neutral-50">
