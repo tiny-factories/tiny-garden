@@ -11,7 +11,7 @@ export async function GET(
   { params }: { params: Promise<{ subdomain: string; path?: string[] }> }
 ) {
   const { subdomain, path: pathParts } = await params;
-  // Middleware forwards the visitor path; fall back to the catch-all segments.
+  // The proxy forwards the visitor path; fall back to the catch-all segments.
   const requestedName = filenameFromVisitorPath(
     req.headers.get("x-tiny-garden-site-path") ?? `/${(pathParts ?? []).join("/")}`
   );
@@ -29,6 +29,8 @@ export async function GET(
       customDomain: true,
       domainVerified: true,
       lastBuiltAt: true,
+      noindex: true,
+      allowAiTraining: true,
     },
   });
 

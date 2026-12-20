@@ -84,7 +84,7 @@ function decryptSessionPayload(data: string): string {
   return decrypted.toString("utf8");
 }
 
-/** Parse encrypted session cookie value (used by API routes and Node middleware). */
+/** Parse encrypted session cookie value (used by API routes and src/proxy.ts). */
 export function parseSessionCookie(
   raw: string | undefined | null
 ): SessionPayload | null {

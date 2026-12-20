@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma, withDbRetry } from "@/lib/db";
 import { ArenaClient } from "@/lib/arena";
 import { buildSite } from "@/lib/build";

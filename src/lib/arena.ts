@@ -221,17 +221,40 @@ export class ArenaClient {
   }
 
   async getAllChannelBlocks(slug: string): Promise<ArenaBlock[]> {
-    const blocks: ArenaBlock[] = [];
-    let page = 1;
-    let hasMore = true;
+    const PER = 100;
+    // Small fan-out keeps big channels fast without tripping Are.na's rate limit
+    // (429s are still retried by fetch()).
+    const CONCURRENCY = 3;
 
+    const first = await this.getChannelBlocks(slug, 1, PER);
+    const blocks: ArenaBlock[] = [...(first.data || [])];
+    const totalPages = first.meta?.total_pages;
+
+    if (typeof totalPages === "number" && totalPages > 1) {
+      const rest: ArenaBlock[][] = new Array(totalPages - 1);
+      for (let start = 2; start <= totalPages; start += CONCURRENCY) {
+        const pages = Array.from(
+          { length: Math.min(CONCURRENCY, totalPages - start + 1) },
+          (_, i) => start + i
+        );
+        const results = await Promise.all(pages.map((p) => this.getChannelBlocks(slug, p, PER)));
+        results.forEach((res, i) => {
+          rest[pages[i] - 2] = res.data || [];
+        });
+      }
+      for (const pageBlocks of rest) blocks.push(...pageBlocks);
+      return blocks;
+    }
+
+    // No page count from the API: walk pages one by one.
+    let hasMore = first.meta?.has_more_pages ?? false;
+    let page = 2;
     while (hasMore) {
-      const res = await this.getChannelBlocks(slug, page, 100);
+      const res = await this.getChannelBlocks(slug, page, PER);
       blocks.push(...(res.data || []));
       hasMore = res.meta?.has_more_pages ?? false;
       page++;
     }
-
     return blocks;
   }
 

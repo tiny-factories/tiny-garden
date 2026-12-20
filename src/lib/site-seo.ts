@@ -287,9 +287,44 @@ ${items.join("\n")}
 `;
 }
 
-/** robots.txt for a generated site. */
-export function siteRobotsTxt(origin: string): string {
-  return `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`;
+/** Crawlers that collect training data (not search or answer bots). */
+export const AI_TRAINING_CRAWLERS = [
+  "GPTBot",
+  "ClaudeBot",
+  "anthropic-ai",
+  "CCBot",
+  "Google-Extended",
+  "Applebot-Extended",
+  "Meta-ExternalAgent",
+  "Bytespider",
+];
+
+/** robots.txt for a generated site, honouring the owner's indexing settings. */
+export function siteRobotsTxt(
+  origin: string,
+  opts: { noindex?: boolean; allowAiTraining?: boolean } = {}
+): string {
+  if (opts.noindex) return "User-agent: *\nDisallow: /\n";
+  const training =
+    opts.allowAiTraining === false
+      ? AI_TRAINING_CRAWLERS.map((ua) => `User-agent: ${ua}\nDisallow: /\n`).join("\n") + "\n"
+      : "";
+  return `${training}User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`;
+}
+
+/** Accepts simple BCP 47 tags like "en", "pt-BR", "zh-Hant". */
+export function normalizeLangTag(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const v = value.trim();
+  return /^[a-zA-Z]{2,3}(-[a-zA-Z0-9]{2,8}){0,2}$/.test(v) ? v : null;
+}
+
+/** Set `<html lang>` on a generated page (templates hard-code "en"). */
+export function applyHtmlLang(html: string, lang: string): string {
+  if (/<html\b[^>]*\blang=/i.test(html)) {
+    return html.replace(/(<html\b[^>]*\blang=)(["'])[^"']*\2/i, `$1"${lang}"`);
+  }
+  return html.replace(/<html\b/i, `<html lang="${lang}"`);
 }
 
 /** sitemap.xml for a generated site: home + any static block pages linked from it. */

@@ -9,6 +9,7 @@ import { SearchInput } from "@/components/search-input";
 
 import { ThemeTokensPillEditor } from "@/components/theme-tokens-pill-editor";
 import { SegmentedControl } from "@/components/toolbar";
+import { SiteIndexingSettings } from "@/components/site-indexing-settings";
 import { SiteChannelSettingsCard } from "@/components/site-channel-settings-card";
 import { SiteSettingsSkeleton } from "@/components/sites-dashboard-skeletons";
 import { PlantIconFrame, SitePreviewColumn } from "@/components/site-preview-column";
@@ -45,6 +46,9 @@ interface Site {
   lastBuiltAt: string | null;
   /** Set when the last build failed; cleared on success. */
   lastBuildError: string | null;
+  noindex?: boolean;
+  allowAiTraining?: boolean;
+  lang?: string;
 }
 
 interface Template {
@@ -796,6 +800,22 @@ export default function SiteSettingsPage() {
                     </button>
                   </div>
                 )}
+              </div>
+
+              {/* Search engines, AI crawlers, language */}
+              <div>
+                <h3 className="text-xs font-medium text-neutral-500 mb-3 dark:text-neutral-400">
+                  Search &amp; AI
+                </h3>
+                <SiteIndexingSettings
+                  siteId={site.id}
+                  initial={{
+                    noindex: site.noindex ?? false,
+                    allowAiTraining: site.allowAiTraining ?? true,
+                    lang: site.lang ?? "en",
+                  }}
+                  onSaved={(v) => setSite({ ...site, ...v })}
+                />
               </div>
 
               {/* Custom Domain */}

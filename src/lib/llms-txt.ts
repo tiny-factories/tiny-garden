@@ -41,7 +41,7 @@ ${templates
   .map((t) => {
     const doc = notes.get(t.id);
     const extra = doc ? `\n\n${doc.summary}\n\n${doc.notes.map((n) => `- ${n}`).join("\n")}` : "";
-    return `### ${t.name} (\`${t.id}\`)\n\n${t.description}${extra}`;
+    return `### [${t.name}](${APP_URL}/templates/${t.id}) (\`${t.id}\`)\n\n${t.description}${extra}`;
   })
   .join("\n\n")}
 

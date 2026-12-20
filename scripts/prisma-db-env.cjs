@@ -5,9 +5,9 @@ const { resolve } = require("path");
 const dotenv = require("dotenv");
 
 function loadDotenv() {
-  dotenv.config({ path: resolve(".env") });
+  dotenv.config({ path: resolve(".env"), quiet: true });
   if (existsSync(resolve(".env.local"))) {
-    dotenv.config({ path: resolve(".env.local"), override: true });
+    dotenv.config({ path: resolve(".env.local"), override: true, quiet: true });
   }
 }
 

@@ -69,7 +69,11 @@ export default async function TemplatesPage() {
               <div className="p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-sm font-medium truncate text-neutral-950 dark:text-neutral-50">{t.name}</p>
+                    <h2 className="text-sm font-medium truncate text-neutral-950 dark:text-neutral-50">
+                      <Link href={`/templates/${t.id}`} className="hover:underline underline-offset-2">
+                        {t.name}
+                      </Link>
+                    </h2>
                     <p className="text-xs text-neutral-400 line-clamp-2 dark:text-neutral-500">{t.description}</p>
                   </div>
                   <a

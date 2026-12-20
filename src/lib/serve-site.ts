@@ -11,6 +11,8 @@ export interface ServableSite {
   customDomain: string | null;
   domainVerified: boolean;
   lastBuiltAt: Date | null;
+  noindex: boolean;
+  allowAiTraining: boolean;
 }
 
 function scheme(): string {
@@ -49,14 +51,15 @@ export async function serveSiteFile(
 ): Promise<NextResponse> {
   const notFound = () => new NextResponse("Not found", { status: 404 });
   const canonical = canonicalSiteOrigin(site);
-  const common = {
+  const common: Record<string, string> = {
     ...servedSiteSecurityHeaders(req.headers),
     "Cache-Control": SITE_CACHE_CONTROL,
+    ...(site.noindex ? { "X-Robots-Tag": "noindex" } : {}),
   };
 
   if (filename === "robots.txt") {
     await tagSiteResponse(site.subdomain);
-    return new NextResponse(siteRobotsTxt(requestOrigin(req)), {
+    return new NextResponse(siteRobotsTxt(requestOrigin(req), site), {
       headers: { ...common, "Content-Type": "text/plain; charset=utf-8" },
     });
   }
