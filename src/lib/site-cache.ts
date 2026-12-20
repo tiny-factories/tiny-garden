@@ -12,8 +12,22 @@ export function siteCacheTag(subdomain: string): string {
 
 export const SITE_CACHE_CONTROL = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400";
 
+/**
+ * Await a Vercel cache call without trusting its return type. On Vercel the runtime's
+ * implementation can return `undefined` (not a Promise), and it may throw synchronously:
+ * calling `.catch()` on the result took every served site down with a 500. Cache
+ * tagging/purging is best-effort and must never break a response.
+ */
+async function bestEffort(call: () => unknown, onError?: (err: unknown) => void): Promise<void> {
+  try {
+    await call();
+  } catch (err) {
+    onError?.(err);
+  }
+}
+
 export async function tagSiteResponse(subdomain: string): Promise<void> {
-  await addCacheTag(siteCacheTag(subdomain)).catch(() => {});
+  await bestEffort(() => addCacheTag(siteCacheTag(subdomain)));
 }
 
 /**
@@ -26,7 +40,8 @@ export async function purgeSiteCache(
 ): Promise<void> {
   if (!subdomain) return;
   const tag = siteCacheTag(subdomain);
-  await (opts.hard ? dangerouslyDeleteByTag(tag) : invalidateByTag(tag)).catch((err) => {
-    console.warn(`[site-cache] invalidate failed site=${subdomain}`, err);
-  });
+  await bestEffort(
+    () => (opts.hard ? dangerouslyDeleteByTag(tag) : invalidateByTag(tag)),
+    (err) => console.warn(`[site-cache] invalidate failed site=${subdomain}`, err)
+  );
 }
