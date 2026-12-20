@@ -12,6 +12,7 @@ import { Button } from "@/components/button";
 import { SITES_GRID_CLASS } from "@/lib/site-card-grid";
 import { describeBuildError } from "@/lib/build-error-display";
 import { BuildIssueNotice } from "@/components/build-issue-notice";
+import { ReconnectChannelModal } from "@/components/reconnect-channel-modal";
 import { USER_CONTENT_IFRAME_SANDBOX } from "@/lib/user-content-headers";
 
 import { SITES_VIEW_MODE_KEY } from "@/lib/sites-view-mode";
@@ -139,10 +140,12 @@ function BuildingBadge({ compact }: { compact?: boolean }) {
 function SiteBuildIssue({
   site,
   onRetry,
+  onReconnect,
   className,
 }: {
   site: Site;
   onRetry: () => void;
+  onReconnect: () => void;
   className?: string;
 }) {
   const issue = describeBuildError(site.lastBuildError, {
@@ -154,7 +157,7 @@ function SiteBuildIssue({
       issue={issue}
       compact
       onRetry={onRetry}
-      settingsHref={`/sites/${site.id}?channel=pick`}
+      onChooseChannel={onReconnect}
       className={className}
     />
   );
@@ -251,6 +254,7 @@ interface AccountInfo {
 
 export default function SitesPage() {
   const [sites, setSites] = useState<Site[]>([]);
+  const [reconnectSiteId, setReconnectSiteId] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
   /** Set when /api/sites or /api/account fails (e.g. 401 with a stale cookie). */
   const [loadError, setLoadError] = useState<"unauthorized" | "failed" | null>(null);
@@ -635,6 +639,8 @@ export default function SitesPage() {
           ? "∞"
           : "3";
 
+  const reconnectSite = reconnectSiteId ? sites.find((s) => s.id === reconnectSiteId) ?? null : null;
+
   const catalogTotalPages = Math.max(1, Math.ceil(catalogTotal / CATALOG_PAGE_SIZE));
 
   return (
@@ -881,6 +887,7 @@ export default function SitesPage() {
                       <SiteBuildIssue
                         site={site}
                         onRetry={() => handleBuild(site.id)}
+                        onReconnect={() => setReconnectSiteId(site.id)}
                         className="basis-full"
                       />
                     ) : null}
@@ -979,6 +986,7 @@ export default function SitesPage() {
                         <SiteBuildIssue
                           site={site}
                           onRetry={() => handleBuild(site.id)}
+                          onReconnect={() => setReconnectSiteId(site.id)}
                           className="mt-3"
                         />
                       ) : null}
@@ -1065,6 +1073,27 @@ export default function SitesPage() {
           ) : null}
         </>
       )}
+      {reconnectSite ? (
+        <ReconnectChannelModal
+          siteId={reconnectSite.id}
+          subdomain={reconnectSite.subdomain}
+          channelSlug={reconnectSite.channelSlug}
+          channelTitle={reconnectSite.channelTitle}
+          otherSitesChannelSlugs={
+            new Set(sites.filter((s) => s.id !== reconnectSite.id).map((s) => s.channelSlug))
+          }
+          onReselectCurrent={() => void handleBuild(reconnectSite.id)}
+          onChannelUpdated={async () => {
+            // PATCH clears lastBuildError and rebuilds in the background; refresh the cards.
+            try {
+              setSites(await fetchSites());
+            } catch {
+              /* keep current list */
+            }
+          }}
+          onClose={() => setReconnectSiteId(null)}
+        />
+      ) : null}
     </main>
   );
 }

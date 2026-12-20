@@ -13,6 +13,7 @@ import { SiteChannelSettingsCard } from "@/components/site-channel-settings-card
 import { SiteSettingsSkeleton } from "@/components/sites-dashboard-skeletons";
 import { PlantIconFrame, SitePreviewColumn } from "@/components/site-preview-column";
 import { BuildIssueNotice } from "@/components/build-issue-notice";
+import { ReconnectChannelModal } from "@/components/reconnect-channel-modal";
 import { describeBuildError } from "@/lib/build-error-display";
 import {
   DEFAULT_THEME_COLORS,
@@ -208,7 +209,7 @@ export default function SiteSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>("settings");
-  const [channelPickerRequest, setChannelPickerRequest] = useState(0);
+  const [reconnectOpen, setReconnectOpen] = useState(false);
   const [domainInput, setDomainInput] = useState("");
   const [domainStatus, setDomainStatus] = useState<{
     domain: string | null;
@@ -445,28 +446,51 @@ export default function SiteSettingsPage() {
     }
   }
 
-  // "Reconnect" / "Choose channel" on the sites list links here with ?channel=pick:
-  // open the channel picker once the page has loaded, then drop the param.
-  useEffect(() => {
-    if (loading || !site) return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("channel") !== "pick") return;
-    params.delete("channel");
-    const qs = params.toString();
-    window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : "") + window.location.hash);
-    scrollToChannelPicker();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, site?.id]);
-
-  function scrollToChannelPicker() {
-    setActiveTab("settings");
-    setChannelPickerRequest((n) => n + 1);
-    window.setTimeout(() => {
-      document
-        .getElementById("site-channel-settings")
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 50);
+  async function handleChannelUpdated({
+    channelSlug,
+    channelTitle,
+  }: {
+    channelSlug: string;
+    channelTitle: string;
+  }) {
+    if (!site) return;
+    // Server clears lastBuildError on channel change and rebuilds in the background.
+    setSite((prev) =>
+      prev ? { ...prev, channelSlug, channelTitle, lastBuildError: null } : prev
+    );
+    setUserSites((prev) =>
+      prev.map((s) =>
+        s.id === site.id ? { ...s, channelSlug, channelTitle } : s
+      )
+    );
+    setPreviewRev((n) => n + 1);
+    if (typeof id !== "string") return;
+    const cssRes = await fetch(`/api/sites/${id}/css`);
+    if (!cssRes.ok) return;
+    const cssPayload = await cssRes.json();
+    if (
+      cssPayload &&
+      typeof cssPayload === "object" &&
+      "css" in cssPayload &&
+      typeof (cssPayload as { css: unknown }).css === "string"
+    ) {
+      const loaded = (cssPayload as { css: string }).css;
+      const chRaw =
+        "channelCss" in cssPayload &&
+        typeof (cssPayload as { channelCss: unknown }).channelCss ===
+          "string"
+          ? (cssPayload as { channelCss: string }).channelCss
+          : "";
+      if (loaded.trim()) {
+        setCustomCss(loaded);
+      } else if (chRaw.trim()) {
+        setCustomCss(chRaw);
+      } else {
+        setCustomCss("");
+      }
+    }
   }
+
 
   async function handleSave() {
     const parsed = parseThemeCss(themeCssDraft);
@@ -655,8 +679,20 @@ export default function SiteSettingsPage() {
                 issue={issue}
                 onRetry={handleRetryBuild}
                 retrying={retryingBuild}
-                onChooseChannel={scrollToChannelPicker}
+                onChooseChannel={() => setReconnectOpen(true)}
               />
+              {reconnectOpen && typeof id === "string" ? (
+                <ReconnectChannelModal
+                  siteId={id}
+                  subdomain={site.subdomain}
+                  channelSlug={site.channelSlug}
+                  channelTitle={site.channelTitle}
+                  otherSitesChannelSlugs={otherSitesChannelSlugs}
+                  onReselectCurrent={handleRetryBuild}
+                  onChannelUpdated={handleChannelUpdated}
+                  onClose={() => setReconnectOpen(false)}
+                />
+              ) : null}
               {retryBuildMessage ? (
                 <p className="px-1 text-xs text-neutral-500 dark:text-neutral-400">{retryBuildMessage}</p>
               ) : null}
@@ -909,45 +945,8 @@ export default function SiteSettingsPage() {
                 channelSlug={site.channelSlug}
                 channelTitle={site.channelTitle}
                 otherSitesChannelSlugs={otherSitesChannelSlugs}
-                openRequest={channelPickerRequest}
                 onReselectCurrent={site.lastBuildError ? handleRetryBuild : undefined}
-                onChannelUpdated={async ({ channelSlug, channelTitle }) => {
-                  // Server clears lastBuildError on channel change and rebuilds in the background.
-                  setSite((prev) =>
-                    prev ? { ...prev, channelSlug, channelTitle, lastBuildError: null } : prev
-                  );
-                  setUserSites((prev) =>
-                    prev.map((s) =>
-                      s.id === site.id ? { ...s, channelSlug, channelTitle } : s
-                    )
-                  );
-                  setPreviewRev((n) => n + 1);
-                  if (typeof id !== "string") return;
-                  const cssRes = await fetch(`/api/sites/${id}/css`);
-                  if (!cssRes.ok) return;
-                  const cssPayload = await cssRes.json();
-                  if (
-                    cssPayload &&
-                    typeof cssPayload === "object" &&
-                    "css" in cssPayload &&
-                    typeof (cssPayload as { css: unknown }).css === "string"
-                  ) {
-                    const loaded = (cssPayload as { css: string }).css;
-                    const chRaw =
-                      "channelCss" in cssPayload &&
-                      typeof (cssPayload as { channelCss: unknown }).channelCss ===
-                        "string"
-                        ? (cssPayload as { channelCss: string }).channelCss
-                        : "";
-                    if (loaded.trim()) {
-                      setCustomCss(loaded);
-                    } else if (chRaw.trim()) {
-                      setCustomCss(chRaw);
-                    } else {
-                      setCustomCss("");
-                    }
-                  }
-                }}
+                onChannelUpdated={handleChannelUpdated}
               />
               </div>
                 </div>
