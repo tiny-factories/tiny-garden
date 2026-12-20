@@ -141,11 +141,13 @@ function SiteBuildIssue({
   site,
   onRetry,
   onReconnect,
+  floating,
   className,
 }: {
   site: Site;
   onRetry: () => void;
   onReconnect: () => void;
+  floating?: boolean;
   className?: string;
 }) {
   const issue = describeBuildError(site.lastBuildError, {
@@ -156,6 +158,7 @@ function SiteBuildIssue({
     <BuildIssueNotice
       issue={issue}
       compact
+      floating={floating}
       onRetry={onRetry}
       onChooseChannel={onReconnect}
       className={className}
@@ -904,7 +907,7 @@ export default function SitesPage() {
                 return (
                   <div
                     key={site.id}
-                    className={`group/card border rounded overflow-hidden transition-colors ${
+                    className={`group/card flex h-full flex-col border rounded overflow-hidden transition-colors ${
                       isBuilding
                         ? "border-amber-200 bg-amber-50/30 dark:border-amber-800/50 dark:bg-amber-950/20"
                         : "border-neutral-200 dark:border-neutral-700"
@@ -946,10 +949,19 @@ export default function SitesPage() {
                       <div className="absolute top-2 left-2 z-20">
                         <StatusBadge site={site} isBuilding={isBuilding} compact />
                       </div>
+                      {canManage && !isBuilding && site.lastBuildError ? (
+                        <SiteBuildIssue
+                          site={site}
+                          onRetry={() => handleBuild(site.id)}
+                          onReconnect={() => setReconnectSiteId(site.id)}
+                          floating
+                          className="absolute inset-x-2 bottom-2 z-20"
+                        />
+                      ) : null}
                     </div>
 
-                    <div className="p-4">
-                      <div className="flex items-start justify-between gap-3">
+                    <div className="flex flex-1 flex-col p-4">
+                      <div className="mb-3 flex items-start justify-between gap-3">
                         <div className="flex items-start gap-2.5 min-w-0 flex-1">
                           <SitePlantThumb
                             siteId={site.id}
@@ -982,16 +994,7 @@ export default function SitesPage() {
                         </div>
                       </div>
 
-                      {canManage && !isBuilding && site.lastBuildError ? (
-                        <SiteBuildIssue
-                          site={site}
-                          onRetry={() => handleBuild(site.id)}
-                          onReconnect={() => setReconnectSiteId(site.id)}
-                          className="mt-3"
-                        />
-                      ) : null}
-
-                      <div className="flex items-center gap-2 mt-3 pt-3 border-t border-neutral-100 dark:border-neutral-800">
+                      <div className="flex items-center gap-2 mt-auto pt-3 border-t border-neutral-100 dark:border-neutral-800">
                         {canManage ? (
                           <>
                             <Button
