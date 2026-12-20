@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { buildStaticSite } from "../src/lib/build-core";
 import { MOCK_SITE_DATA } from "../src/lib/mock-data";
 

@@ -11,6 +11,9 @@ tiny.garden turns Are.na channels into static websites. Users log in with Are.na
 - `npm run dev` — start dev server on localhost:3000 (HTTPS; needs local trust setup). For plain HTTP or to skip the `predev` Are.na sync hook, use `npx next dev --port 3000`.
 - `npm run build` — production build
 - `npm run lint` — ESLint (runs `eslint .`; see `eslint.config.mjs`)
+- `npm test` — Vitest unit tests (`src/**/*.test.ts`, `tests/`); `npm run test:watch` while working. Tests mock Prisma and never touch a database or external API.
+- `npm run typecheck` — `tsc --noEmit`
+- CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests on PRs to `preview`/`main`, plus `scripts/check-migrations.mjs` (fails if `schema.prisma` changes without a migration; warns that new migrations must be run on production by hand, since Vercel builds skip them).
 - `npm run db:push` — apply schema changes via Prisma (uses `DATABASE_URL` / `DIRECT_URL` from the environment; same as `npx prisma db push` with those vars set)
 - `DATABASE_URL="postgresql://tinygarden:tinygarden@localhost:5432/tinygarden" npx prisma studio` — browse the database (PostgreSQL must be running)
 
@@ -35,7 +38,7 @@ tiny.garden turns Are.na channels into static websites. Users log in with Are.na
 ### Templates
 Templates live in `templates/{slug}/` and are decoupled from the app. Adding a folder with `meta.json` is enough for it to appear in **New site**, **`/templates`**, and the site settings template picker (`GET /api/templates` reads the disk via `src/lib/templates-manifest.ts`, sorted by display name).
 
-**Theming, `styles.css`, and channel CSS:** see **`docs/templates-theming.md`** (and root **`AGENTS.md`** for agent-oriented pointers). Follow that when adding templates or wiring dashboard Theme tokens to `style.css`.
+**Theming, `styles.css`, and channel CSS:** see **`docs/templates-theming.md`** (and root **`AGENTS.md`** for agent-oriented pointers). Follow that when adding templates or wiring dashboard Theme tokens to `style.css`. For visual consistency (shared base CSS, type scale, labels, footer), follow **`docs/template-design-standards.md`**.
 
 ```
 templates/blog/

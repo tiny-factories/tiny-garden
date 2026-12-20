@@ -33,7 +33,7 @@ export function ButtondownWaitlistForm({
       const res = await fetch("/api/waitlist", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email, website: String(fd.get("website") || "") }),
       });
 
       const data = (await res.json().catch(() => ({}))) as {
@@ -65,6 +65,15 @@ export function ButtondownWaitlistForm({
 
   return (
     <form onSubmit={onSubmit} className={className}>
+      {/* Honeypot: hidden from people and assistive tech; bots tend to fill it. */}
+      <input
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        className="absolute -left-[9999px] h-px w-px opacity-0"
+      />
       <label htmlFor={emailId} className="sr-only">
         Email
       </label>

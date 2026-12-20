@@ -1,33 +1,48 @@
-<article class="cs-block cs-block--{{type}}">
-  {{#if (eq type "text")}}
-    {{#if title}}<h2 class="cs-title">{{title}}</h2>{{/if}}
-    <div class="cs-body">{{{content}}}</div>
-  {{/if}}
-
+<section class="cs-section cs-section--{{type}}">
+  <p class="tg-label"><span class="cs-count"></span> — {{type}}</p>
   {{#if (eq type "image")}}
-    <figure class="cs-figure">
-      <img src="{{image.display}}" alt="{{title}}" loading="lazy">
-      {{#if title}}<figcaption>{{title}}</figcaption>{{/if}}
+    <figure class="tg-figure">
+      <img src="{{image.display}}"{{imgDims}} alt="{{alt}}" loading="lazy">
     </figure>
-    {{#if description}}<p class="cs-desc">{{description}}</p>{{/if}}
+    {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
+    {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}
   {{/if}}
 
-  {{#if (eq type "media")}}
-    {{#if title}}<h2 class="cs-title">{{title}}</h2>{{/if}}
-    <div class="cs-media">{{{embed.html}}}</div>
+  {{#if (eq type "text")}}
+    {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
+    <div class="tg-prose">{{{content}}}</div>
   {{/if}}
 
   {{#if (eq type "link")}}
-    <a class="cs-link" href="{{link.url}}" target="_blank" rel="noopener">
-      <span class="cs-link-title">{{link.title}}</span>
-      {{#if link.description}}<span class="cs-link-desc">{{link.description}}</span>{{/if}}
+    <a class="tg-card" href="{{link.url}}" target="_blank" rel="noopener">
+      {{#if link.thumbnail}}<img class="tg-card-thumb" src="{{link.thumbnail}}" alt="" loading="lazy">{{/if}}
+      <span class="tg-card-body">
+        <span class="tg-card-title">{{#if link.title}}{{link.title}}{{else}}{{link.url}}{{/if}}</span>
+        {{#if link.description}}<span class="tg-card-description">{{link.description}}</span>{{/if}}
+        {{#if link.provider}}<span class="tg-label">{{link.provider}}</span>{{/if}}
+      </span>
     </a>
   {{/if}}
 
-  {{#if (eq type "attachment")}}
-    {{#if attachment.preview_image_url}}
-      <img class="cs-attachment-preview" src="{{attachment.preview_image_url}}" alt="{{attachment.alt_text}}" loading="lazy">
-    {{/if}}
-    <a class="cs-attachment" href="{{attachment.url}}" download>{{attachment.display_name}}</a>
+  {{#if (eq type "media")}}
+    {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
+    <div class="tg-embed">{{{embed.html}}}</div>
+    {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}
   {{/if}}
-</article>
+
+  {{#if (eq type "attachment")}}
+    {{#if attachment.preview_url}}
+      <figure class="tg-figure">
+        <img src="{{attachment.preview_url}}" alt="{{attachment.alt_text}}" loading="lazy">
+      </figure>
+    {{/if}}
+    {{#if (eq attachment.kind "video")}}
+      <div class="tg-embed"><video controls preload="metadata" src="{{attachment.url}}"></video></div>
+    {{/if}}
+    <a class="tg-button" href="{{attachment.url}}" download>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 8l4 4 4-4M2 14h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>{{attachment.display_name}}</span>
+    </a>
+    {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}
+  {{/if}}
+</section>

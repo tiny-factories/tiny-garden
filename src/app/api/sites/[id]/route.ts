@@ -1,10 +1,14 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse, after } from "next/server";
 import { ArenaClient } from "@/lib/arena";
 import { buildSite } from "@/lib/build";
 import { prisma } from "@/lib/db";
-import { removeDomainFromVercel } from "@/lib/vercel";
 import { isKnownTemplateSlug } from "@/lib/templates-manifest";
 import { getRequestAuth } from "@/lib/request-auth";
+import { guardAndRecordBuild } from "@/lib/build-limits";
+import { cleanupSiteResources } from "@/lib/site-cleanup";
+import { purgeSiteCache } from "@/lib/site-cache";
+import { normalizeLangTag } from "@/lib/site-seo";
 
 export const maxDuration = 120;
 
@@ -22,15 +26,21 @@ export async function DELETE(
 
   const { id } = await params;
 
-  const site = await prisma.site.findUnique({ where: { id } });
+  const site = await prisma.site.findUnique({
+    where: { id },
+    include: { user: { select: { arenaUsername: true } } },
+  });
   if (!site || site.userId !== auth.userId) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  // Clean up custom domain from Vercel if set
-  if (site.customDomain) {
-    await removeDomainFromVercel(site.customDomain).catch(() => {});
-  }
+  // Custom domain on Vercel, built HTML/assets in Blob, local generated/ output
+  await cleanupSiteResources({
+    subdomain: site.subdomain,
+    customDomain: site.customDomain,
+    // Build writes blobs under the DB username (it may differ from the session's).
+    arenaUsername: site.user.arenaUsername,
+  });
 
   await prisma.site.delete({ where: { id } });
   return NextResponse.json({ success: true });
@@ -65,6 +75,18 @@ export async function PATCH(
     data.template = body.template;
   }
 
+  if (typeof body.noindex === "boolean") data.noindex = body.noindex;
+  if (typeof body.allowAiTraining === "boolean") data.allowAiTraining = body.allowAiTraining;
+  let langChanged = false;
+  if (body.lang !== undefined) {
+    const lang = normalizeLangTag(body.lang);
+    if (!lang) {
+      return NextResponse.json({ error: "Invalid language tag (e.g. en, fr, pt-BR)" }, { status: 400 });
+    }
+    data.lang = lang;
+    langChanged = lang !== site.lang;
+  }
+
   let channelChanged = false;
   if (typeof body.channelSlug === "string" && body.channelSlug.trim()) {
     const nextSlug = body.channelSlug.trim();
@@ -78,6 +100,9 @@ export async function PATCH(
         const channel = await client.getChannel(nextSlug);
         data.channelSlug = channel.slug;
         data.channelTitle = channel.title;
+        // The old channel's error (often arena:404) no longer applies; the background
+        // rebuild below sets a fresh one if the new channel fails too.
+        data.lastBuildError = null;
         channelChanged = true;
       } catch {
         return NextResponse.json(
@@ -95,11 +120,34 @@ export async function PATCH(
     where: { id },
     data,
   });
+  if (typeof data.published === "boolean" && data.published !== site.published) {
+    await purgeSiteCache(site.subdomain, { hard: !data.published });
+    if (site.featured) revalidatePath("/");
+  } else if (
+    (typeof data.noindex === "boolean" && data.noindex !== site.noindex) ||
+    (typeof data.allowAiTraining === "boolean" && data.allowAiTraining !== site.allowAiTraining)
+  ) {
+    // robots.txt and X-Robots-Tag are computed at serve time — just drop cached copies.
+    await purgeSiteCache(site.subdomain);
+  }
 
-  if (channelChanged) {
+  // <html lang> is written into the built HTML, so a language change needs a rebuild.
+  if (channelChanged || (langChanged && site.lastBuiltAt)) {
+    const source = channelChanged ? "channel_change" : "settings_change";
+    const buildGuard = await guardAndRecordBuild({
+      siteId: id,
+      userId: auth.userId,
+      trigger: `${auth.method === "token" ? "cli" : "web"}_${source}`,
+    });
+    if (!buildGuard.allowed) {
+      return NextResponse.json({
+        ...updated,
+        buildSkipped: { code: buildGuard.code, message: buildGuard.message },
+      });
+    }
     after(() =>
       buildSite(id).catch((err) => {
-        console.error("Rebuild after channel change failed", id, err);
+        console.error(`Rebuild after ${source} failed`, id, err);
       })
     );
   }

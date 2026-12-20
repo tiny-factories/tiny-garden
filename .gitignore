@@ -49,4 +49,4 @@ next-env.d.ts
 # generated sites
 /generated/
 
-certificates
+certificatesyarn.lock

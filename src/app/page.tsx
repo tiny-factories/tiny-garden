@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { LandingFeatures } from "@/components/landing-features";
@@ -12,6 +13,13 @@ import { TemplateTicker } from "@/components/template-ticker";
 import { prisma } from "@/lib/db";
 import { getTemplateDisplayNames } from "@/lib/template-display-names";
 import { FeaturedSitesGallery } from "@/components/featured-sites-gallery";
+import { APP_URL, pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
+
+export const metadata: Metadata = {
+  ...pageMetadata({ title: "tiny.garden", description: SITE_DESCRIPTION, path: "/" }),
+  title: { absolute: "tiny.garden: turn Are.na channels into websites" },
+};
 
 interface FeaturedSite {
   id: string;
@@ -73,8 +81,8 @@ function TemplatePreview({
   );
 }
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
+// ISR: featured sites change rarely; the admin feature toggle calls revalidatePath("/").
+export const revalidate = 300;
 
 /** Flip to true to show the Are.na → site diagram under the hero headline. */
 const SHOW_LANDING_HERO_ANIMATION = false;
@@ -86,6 +94,19 @@ export default async function Home() {
   ]);
   return (
     <main className="min-h-screen">
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@type": "SoftwareApplication",
+          name: "tiny.garden",
+          url: APP_URL,
+          description: SITE_DESCRIPTION,
+          applicationCategory: "WebApplication",
+          operatingSystem: "Web",
+          offers: { "@type": "Offer", price: "0", priceCurrency: "USD", description: "Free plan" },
+          publisher: { "@id": `${APP_URL}/#organization` },
+        }}
+      />
       {/* Hero — global Nav + Footer come from root layout */}
       <section className="max-w-3xl mx-auto px-4 pt-16 pb-20 text-center">
         <h1 className="text-3xl font-medium tracking-tight text-neutral-950 dark:text-neutral-50">
@@ -325,25 +346,6 @@ export default async function Home() {
             </div>
           </TemplatePreview>
 
-          {/* Shop preview */}
-          <TemplatePreview
-            name="Shop"
-            slug="ecommerce"
-          >
-            <div className="scale-[0.6] origin-top-left w-[166%]">
-              <div className="flex gap-2">
-                <div className="w-1/2 space-y-2 pt-1">
-                  <div className="bg-neutral-200 dark:bg-neutral-700 rounded h-3 w-2/3" />
-                  <div className="bg-neutral-100 dark:bg-neutral-800 rounded h-2 w-full" />
-                  <div className="bg-neutral-100 dark:bg-neutral-800 rounded h-2 w-4/5" />
-                  <div className="bg-neutral-800 rounded h-6 w-24 mt-2" />
-                </div>
-                <div className="w-1/2">
-                  <div className="bg-neutral-200 dark:bg-neutral-700 rounded aspect-square" />
-                </div>
-              </div>
-            </div>
-          </TemplatePreview>
 
           {/* Feature Requests preview */}
           <TemplatePreview

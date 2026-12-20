@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getRequestAuth } from "@/lib/request-auth";
+import { isSafeCssColor } from "@/lib/css-safety";
+
+/** Built-in font key (e.g. "system") or Google Font token ("gf:Source Serif 4"). */
+const SAFE_FONT_TOKEN = /^(gf:[A-Za-z0-9 ]{1,64}|[a-z0-9-]{1,32})$/;
 
 export async function GET(
   req: NextRequest,
@@ -63,6 +67,28 @@ export async function PUT(
   }
 
   const { colors, fonts } = await req.json();
+
+  // Values end up interpolated into CSS; reject anything that isn't a plain color / font token.
+  if (colors != null) {
+    if (typeof colors !== "object" || Array.isArray(colors)) {
+      return NextResponse.json({ error: "Invalid colors" }, { status: 400 });
+    }
+    for (const v of Object.values(colors as Record<string, unknown>)) {
+      if (v != null && v !== "" && !isSafeCssColor(v)) {
+        return NextResponse.json({ error: "Invalid color value" }, { status: 400 });
+      }
+    }
+  }
+  if (fonts != null) {
+    if (typeof fonts !== "object" || Array.isArray(fonts)) {
+      return NextResponse.json({ error: "Invalid fonts" }, { status: 400 });
+    }
+    for (const v of Object.values(fonts as Record<string, unknown>)) {
+      if (v != null && v !== "" && !(typeof v === "string" && SAFE_FONT_TOKEN.test(v))) {
+        return NextResponse.json({ error: "Invalid font value" }, { status: 400 });
+      }
+    }
+  }
 
   await prisma.site.update({
     where: { id },

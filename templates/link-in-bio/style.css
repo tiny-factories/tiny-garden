@@ -1,28 +1,218 @@
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; }
+/* ==========================================================================
+   tiny.garden template base (v1) — see docs/template-design-standards.md
+   Shared tokens + primitives derived from the Blog template. Keep this block
+   identical across templates; put template-specific layout below it.
+   ========================================================================== */
+
+:root {
+  --tg-bg: var(--color-bg, #ffffff);
+  --tg-text: var(--color-text, #1b1e23);
+  --tg-accent: var(--color-accent, #1b1e23);
+  --tg-border: var(--color-border, #000000);
+
+  --tg-muted: color-mix(in srgb, var(--tg-text) 55%, transparent);
+  --tg-subtle: color-mix(in srgb, var(--tg-text) 12%, transparent);
+  --tg-hinted: color-mix(in srgb, var(--tg-text) 4%, transparent);
+
+  --tg-sans: var(--tg-font-body, "Inter", -apple-system, BlinkMacSystemFont,
+      "Segoe UI", Roboto, Helvetica, Arial, sans-serif);
+  --tg-display: var(--tg-font-heading, "Inter", -apple-system,
+      BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif);
+  --tg-mono: "Fira Code", "SFMono-Regular", Consolas, "Liberation Mono",
+    Menlo, monospace;
+
+  --tg-measure: 680px;
+  --tg-wide: 1120px;
+  --tg-gutter: 24px;
+}
+
+*, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  color: #111827;
-  background: #f6f7fb;
+  font-family: var(--tg-sans);
+  line-height: 1.6;
+  color: var(--tg-text);
+  background: var(--tg-bg);
 }
-.bio-wrap { max-width: 640px; margin: 0 auto; padding: 2rem 1rem 3rem; }
-.bio-header { text-align: center; margin-bottom: 1.25rem; }
-.bio-avatar { width: 92px; height: 92px; border-radius: 9999px; object-fit: cover; border: 2px solid #e5e7eb; }
-.bio-title { font-size: 1.35rem; margin: 0.7rem 0 0.25rem; }
-.bio-desc { color: #4b5563; margin: 0; }
-.bio-links { display: grid; gap: 0.7rem; margin-top: 1.2rem; }
-.bio-link {
-  display: block;
+
+a { color: inherit; text-decoration-skip-ink: auto; }
+img, video, iframe { display: block; max-width: 100%; }
+img { height: auto; }
+
+/* Intro ------------------------------------------------------------------ */
+
+.tg-intro {
+  max-width: var(--tg-measure);
+  margin: 0 auto;
+  padding: 96px var(--tg-gutter) 56px;
+}
+.tg-intro-title {
+  font-family: var(--tg-display);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.tg-intro-description {
+  margin-top: 16px;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--tg-muted);
+}
+.tg-intro-meta { margin-top: 24px; }
+
+/* Mono label — dates, types, counts ---------------------------------------- */
+
+.tg-label {
+  font-family: var(--tg-mono);
+  font-size: 11px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--tg-muted);
+}
+.tg-label a { color: inherit; text-decoration: none; }
+.tg-label a:hover { color: var(--tg-accent); }
+
+/* Block primitives ------------------------------------------------------- */
+
+.tg-title {
+  font-family: var(--tg-display);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+.tg-lead { font-size: 16px; line-height: 1.7; color: var(--tg-muted); }
+
+.tg-prose { font-size: 16px; line-height: 1.75; }
+.tg-prose > * + * { margin-top: 1em; }
+.tg-prose h1, .tg-prose h2, .tg-prose h3 {
+  font-family: var(--tg-display);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.tg-prose h1 { font-size: 22px; }
+.tg-prose h2 { font-size: 20px; }
+.tg-prose h3 { font-size: 17px; }
+.tg-prose a {
+  text-decoration: underline;
+  text-decoration-color: var(--tg-subtle);
+  text-underline-offset: 3px;
+}
+.tg-prose a:hover { color: var(--tg-accent); text-decoration-color: currentColor; }
+.tg-prose ul, .tg-prose ol { padding-left: 1.25em; }
+.tg-prose blockquote {
+  padding-left: 16px;
+  border-left: 2px solid var(--tg-subtle);
+  color: var(--tg-muted);
+}
+.tg-prose code {
+  font-family: var(--tg-mono);
+  font-size: 0.875em;
+  padding: 1px 4px;
+  background: var(--tg-hinted);
+}
+
+.tg-figure img { width: 100%; border: 1px solid var(--tg-subtle); }
+.tg-figure figcaption { margin-top: 10px; }
+
+.tg-embed { position: relative; width: 100%; }
+.tg-embed iframe, .tg-embed video { width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; }
+
+.tg-card {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  padding: 16px;
+  border: 1px solid var(--tg-subtle);
   text-decoration: none;
-  color: #111827;
-  background: #fff;
-  border: 1px solid #e5e7eb;
-  border-radius: 12px;
-  padding: 0.85rem 0.95rem;
+  color: var(--tg-text);
+  transition: background 0.15s, border-color 0.15s;
 }
-.bio-link-title { font-weight: 600; }
-.bio-link-desc { margin: 0.22rem 0 0; color: #4b5563; font-size: 0.92rem; }
-.bio-sections { margin-top: 1.25rem; display: grid; gap: 0.8rem; }
-.bio-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; padding: 0.85rem; }
-.bio-card-title { margin: 0 0 0.35rem; font-size: 0.96rem; }
-.bio-card img, .bio-card iframe, .bio-card video { width: 100%; border-radius: 8px; border: 0; }
+.tg-card:hover { background: var(--tg-hinted); border-color: var(--tg-muted); }
+.tg-card-thumb { flex: 0 0 72px; width: 72px; height: 72px; object-fit: cover; }
+.tg-card-body { min-width: 0; display: grid; gap: 4px; }
+.tg-card-title { font-weight: 600; line-height: 1.35; }
+.tg-card-description { font-size: 14px; line-height: 1.55; color: var(--tg-muted); }
+
+.tg-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--tg-border);
+  font-family: var(--tg-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+  color: var(--tg-text);
+  transition: background 0.15s, color 0.15s;
+}
+.tg-button:hover { background: var(--tg-text); color: var(--tg-bg); }
+
+/* Footer ----------------------------------------------------------------- */
+
+.tg-footer {
+  max-width: var(--tg-measure);
+  margin: 0 auto;
+  padding: 24px var(--tg-gutter) 48px;
+  border-top: 1px solid var(--tg-border);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tg-footer a { text-decoration: none; border-bottom: 1px solid transparent; }
+.tg-footer a:hover { color: var(--tg-accent); border-bottom-color: var(--tg-accent); }
+
+@media (max-width: 600px) {
+  :root { --tg-gutter: 20px; }
+  .tg-intro { padding: 72px var(--tg-gutter) 40px; }
+  .tg-intro-title { font-size: 30px; }
+  .tg-intro-description { font-size: 16px; }
+  .tg-title { font-size: 20px; }
+  .tg-footer { flex-direction: column; }
+}
+
+/* ==========================================================================
+   Template layout
+   ========================================================================== */
+
+.lb-shell {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 72px var(--tg-gutter) 48px;
+}
+.lb-header { display: grid; justify-items: center; gap: 12px; text-align: center; margin-bottom: 40px; }
+.lb-avatar { width: 88px; height: 88px; border-radius: 50%; object-fit: cover; border: 1px solid var(--tg-subtle); }
+.lb-title {
+  font-family: var(--tg-display);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.lb-description { margin-top: 0; font-size: 16px; }
+
+.lb-links { display: grid; gap: 10px; }
+.lb-link { align-items: center; border-color: var(--tg-border); }
+.lb-link .tg-card-body { flex: 1; }
+.lb-link-thumb { flex: 0 0 44px; width: 44px; height: 44px; object-fit: cover; }
+.lb-arrow { font-size: 14px; color: var(--tg-muted); }
+.lb-link:hover .lb-arrow { color: var(--tg-text); }
+
+.lb-content { display: grid; gap: 40px; margin-top: 56px; }
+.lb-content:empty { display: none; }
+.lb-block { display: grid; gap: 12px; }
+.lb-block .tg-title { font-size: 18px; }
+
+.lb-shell + .tg-footer { max-width: 520px; }

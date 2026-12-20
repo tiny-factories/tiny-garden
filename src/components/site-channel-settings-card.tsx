@@ -55,6 +55,15 @@ interface SiteChannelSettingsCardProps {
   /** Other sites’ channel slugs (for “Has site” hint). Exclude the current site when building this set. */
   otherSitesChannelSlugs: Set<string>;
   onChannelUpdated: (next: { channelSlug: string; channelTitle: string }) => void;
+  /** "modal": picker only, always open, no header (used inside ReconnectChannelModal). */
+  variant?: "card" | "modal";
+  /** Called after a channel was applied or the current one re-picked (e.g. to close a modal). */
+  onDone?: () => void;
+  /**
+   * When set, the current channel stays pickable and choosing it calls this (e.g. retry the
+   * build after Are.na was unavailable) instead of being a no-op.
+   */
+  onReselectCurrent?: () => void;
 }
 
 export function SiteChannelSettingsCard({
@@ -63,8 +72,12 @@ export function SiteChannelSettingsCard({
   channelTitle,
   otherSitesChannelSlugs,
   onChannelUpdated,
+  onReselectCurrent,
+  variant = "card",
+  onDone,
 }: SiteChannelSettingsCardProps) {
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const isModal = variant === "modal";
+  const [pickerOpen, setPickerOpen] = useState(isModal);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -131,18 +144,25 @@ export function SiteChannelSettingsCard({
   }, [ownChannels, followingChannels, groups, filter]);
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return channels;
-    const q = search.toLowerCase();
-    return channels.filter(
-      (ch) =>
-        (ch.title || "").toLowerCase().includes(q) ||
-        (ch.slug || "").toLowerCase().includes(q)
-    );
-  }, [channels, search]);
+    const q = search.trim().toLowerCase();
+    const matches = q
+      ? channels.filter(
+          (ch) =>
+            (ch.title || "").toLowerCase().includes(q) ||
+            (ch.slug || "").toLowerCase().includes(q)
+        )
+      : channels;
+    // When re-picking the current channel is an option (Reconnect), list it first.
+    if (!onReselectCurrent) return matches;
+    const current = matches.filter((ch) => ch.slug === channelSlug);
+    return current.length ? [...current, ...matches.filter((ch) => ch.slug !== channelSlug)] : matches;
+  }, [channels, search, onReselectCurrent, channelSlug]);
 
   async function applyChannel(ch: PickableChannel) {
     if (ch.slug === channelSlug) {
-      setPickerOpen(false);
+      if (!isModal) setPickerOpen(false);
+      onReselectCurrent?.();
+      onDone?.();
       return;
     }
     if (
@@ -177,12 +197,14 @@ export function SiteChannelSettingsCard({
       siteId,
       channel: data.channelSlug,
     });
-    setPickerOpen(false);
+    if (!isModal) setPickerOpen(false);
     setBusy(false);
+    onDone?.();
   }
 
   return (
-    <div className="rounded p-4">
+    <div className={isModal ? "" : "rounded p-4"}>
+      {!isModal ? (
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 className="text-xs font-medium text-neutral-500 dark:text-neutral-400">
           Channel
@@ -206,6 +228,7 @@ export function SiteChannelSettingsCard({
           </button>
         )}
       </div>
+      ) : null}
 
       {!pickerOpen ? (
         <>
@@ -222,11 +245,13 @@ export function SiteChannelSettingsCard({
           </a>
         </>
       ) : (
-        <div className="mt-3 space-y-3">
-          <p className="text-[11px] leading-snug text-neutral-500 dark:text-neutral-400">
-            Pick a channel you can access. Your subdomain stays the same; only the
-            Are.na source changes.
-          </p>
+        <div className={isModal ? "space-y-3" : "mt-3 space-y-3"}>
+          {!isModal ? (
+            <p className="text-[11px] leading-snug text-neutral-500 dark:text-neutral-400">
+              Pick a channel you can access. Your subdomain stays the same; only the
+              Are.na source changes.
+            </p>
+          ) : null}
           <div className="flex items-center overflow-hidden rounded border border-neutral-200 dark:border-neutral-700">
             <select
               value={filter}
@@ -257,7 +282,7 @@ export function SiteChannelSettingsCard({
             <p className="text-xs text-red-600 dark:text-red-400">{error}</p>
           ) : null}
 
-          <div className="max-h-60 overflow-y-auto rounded border border-neutral-100 dark:border-neutral-800">
+          <div className={`${isModal ? "max-h-[50vh]" : "max-h-60"} overflow-y-auto rounded border border-neutral-100 dark:border-neutral-800`}>
             {loading ? (
               <div>
                 {[1, 2, 3, 4, 5].map((i) => (
@@ -277,7 +302,7 @@ export function SiteChannelSettingsCard({
                     <li key={ch.id}>
                       <button
                         type="button"
-                        disabled={busy || isCurrent}
+                        disabled={busy || (isCurrent && !onReselectCurrent)}
                         onClick={() => applyChannel(ch)}
                         className="w-full px-3 py-2.5 text-left text-sm transition-colors hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60 dark:hover:bg-neutral-800/80"
                       >

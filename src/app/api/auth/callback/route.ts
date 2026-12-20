@@ -54,10 +54,9 @@ export async function GET(req: NextRequest) {
 
   const tokenData = await tokenRes.json();
   const access_token = tokenData.access_token || tokenData.token;
-  console.log("Token response keys:", Object.keys(tokenData));
-
   if (!access_token) {
-    console.error("No access token in response:", tokenData);
+    // Log only the shape — the body can contain tokens or other credentials.
+    console.error("No access token in response; keys:", Object.keys(tokenData || {}));
     return NextResponse.redirect(new URL("/login?error=no_token", req.url));
   }
 

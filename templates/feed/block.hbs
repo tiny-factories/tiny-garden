@@ -1,6 +1,6 @@
 <div class="sv-feed-item sv-feed-item--{{type}}">
   {{#if (eq type "image")}}
-    <img class="sv-feed-item-img" src="{{image.display}}" alt="{{title}}" loading="lazy">
+    <img class="sv-feed-item-img" src="{{image.display}}"{{imgDims}} alt="{{alt}}" loading="lazy">
   {{/if}}
 
   {{#if (eq type "text")}}

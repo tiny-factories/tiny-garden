@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { PIXEL_POLLINATOR_SVG } from "@/lib/garden-icon";
+import { USER_CONTENT_IFRAME_SANDBOX } from "@/lib/user-content-headers";
 
 /** Minimal site fields for the preview sidebar (settings + new site draft). */
 export type SitePreviewColumnSite = {
@@ -262,6 +263,7 @@ export function SitePreviewColumn({
             <iframe
               key={previewUrl}
               src={previewUrl}
+              sandbox={USER_CONTENT_IFRAME_SANDBOX}
               onLoad={() => {
                 setPreviewFrameReady(true);
                 setReloadSpinning(false);

@@ -1,41 +1,50 @@
-{{#if (eq type "text")}}
-  <article class="map-item map-item--text">
-    {{#if title}}<h2>{{title}}</h2>{{/if}}
-    <div>{{{content}}}</div>
-  </article>
-{{/if}}
+<li class="map-item map-item--{{type}}" data-title="{{title}}" data-coords="{{title}} {{description}}">
+  <span class="map-num tg-label" aria-hidden="true"></span>
+  <div class="map-body">
+  {{#if (eq type "image")}}
+    <figure class="tg-figure">
+      <img src="{{image.display}}"{{imgDims}} alt="{{alt}}" loading="lazy">
+    </figure>
+    {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
+    {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}
+  {{/if}}
 
-{{#if (eq type "image")}}
-  <article class="map-item map-item--image">
-    {{#if image.display}}<img src="{{image.display}}" alt="{{title}}" loading="lazy">{{/if}}
-    <div class="map-item-meta">
-      {{#if title}}<h2>{{title}}</h2>{{/if}}
-      {{#if description}}<p>{{description}}</p>{{/if}}
-    </div>
-  </article>
-{{/if}}
+  {{#if (eq type "text")}}
+    {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
+    <div class="tg-prose">{{{content}}}</div>
+  {{/if}}
 
-{{#if (eq type "link")}}
-  <article class="map-item map-item--link">
-    <a href="{{link.url}}" target="_blank" rel="noopener">
-      <h2>{{link.title}}</h2>
-      {{#if link.description}}<p>{{link.description}}</p>{{/if}}
+  {{#if (eq type "link")}}
+    <a class="tg-card" href="{{link.url}}" target="_blank" rel="noopener">
+      {{#if link.thumbnail}}<img class="tg-card-thumb" src="{{link.thumbnail}}" alt="" loading="lazy">{{/if}}
+      <span class="tg-card-body">
+        <span class="tg-card-title">{{#if link.title}}{{link.title}}{{else}}{{link.url}}{{/if}}</span>
+        {{#if link.description}}<span class="tg-card-description">{{link.description}}</span>{{/if}}
+        {{#if link.provider}}<span class="tg-label">{{link.provider}}</span>{{/if}}
+      </span>
     </a>
-  </article>
-{{/if}}
+  {{/if}}
 
-{{#if (eq type "media")}}
-  <article class="map-item map-item--media">
-    {{#if title}}<h2>{{title}}</h2>{{/if}}
-    <div>{{{embed.html}}}</div>
-  </article>
-{{/if}}
+  {{#if (eq type "media")}}
+    {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
+    <div class="tg-embed">{{{embed.html}}}</div>
+    {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}
+  {{/if}}
 
-{{#if (eq type "attachment")}}
-  <article class="map-item map-item--attachment">
-    <a href="{{attachment.url}}" download>
-      <strong>{{attachment.display_name}}</strong>
-      <span>{{attachment.type_label}}</span>
+  {{#if (eq type "attachment")}}
+    {{#if attachment.preview_url}}
+      <figure class="tg-figure">
+        <img src="{{attachment.preview_url}}" alt="{{attachment.alt_text}}" loading="lazy">
+      </figure>
+    {{/if}}
+    {{#if (eq attachment.kind "video")}}
+      <div class="tg-embed"><video controls preload="metadata" src="{{attachment.url}}"></video></div>
+    {{/if}}
+    <a class="tg-button" href="{{attachment.url}}" download>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 8l4 4 4-4M2 14h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>{{attachment.display_name}}</span>
     </a>
-  </article>
-{{/if}}
+    {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}
+  {{/if}}
+  </div>
+</li>

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { BUTTONDOWN_WAITLIST_TAG } from "@/lib/buttondown-waitlist";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 /**
  * Proxies Buttondown embed-subscribe from the server so:
@@ -16,15 +17,29 @@ export async function POST(req: Request) {
     );
   }
 
+  if (!rateLimit(`waitlist:${clientIp(req.headers)}`, 5, 10 * 60_000)) {
+    return NextResponse.json(
+      { ok: false, error: "Too many attempts. Try again in a few minutes." },
+      { status: 429 }
+    );
+  }
+
   let email = "";
+  let honeypot = "";
   try {
     const body = await req.json();
     email = String(body?.email ?? "").trim();
+    honeypot = String(body?.website ?? "").trim();
   } catch {
     return NextResponse.json({ ok: false, error: "Invalid JSON body." }, { status: 400 });
   }
 
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  // Bots fill every field; humans never see `website`. Pretend success.
+  if (honeypot) {
+    return NextResponse.json({ ok: true });
+  }
+
+  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json({ ok: false, error: "Enter a valid email." }, { status: 400 });
   }
 

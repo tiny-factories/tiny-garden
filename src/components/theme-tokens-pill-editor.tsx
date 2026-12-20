@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
-import { IdeTextEditor } from "@/components/ide-text-editor";
+
 import { FONT_PICKER_OPTIONS, fontFamilyCSS, googleFontsURL } from "@/lib/fonts";
 import {
   type ThemeColors,
@@ -13,6 +13,13 @@ import {
   normalizeFontToken,
   parseThemeCss,
 } from "@/lib/theme-css-tokens";
+import dynamic from "next/dynamic";
+
+// CodeMirror is ~150 KB; load it only when an editor actually renders.
+const IdeTextEditor = dynamic(
+  () => import("@/components/ide-text-editor").then((m) => m.IdeTextEditor),
+  { ssr: false, loading: () => <div className="min-h-[12rem] rounded border border-neutral-200 dark:border-neutral-800" aria-busy="true" /> }
+);
 
 const ROW = "min-h-[1.625rem] leading-[1.625rem]";
 

@@ -9,16 +9,6 @@
 </head>
 <body>
 
-  {{!-- Find the first image block and use it as the hero background --}}
-  {{#each blocks}}
-    {{#if (eq type "image")}}
-      {{#if @first_image}}
-      {{else}}
-        {{!-- We handle this via JS below since Handlebars lacks stateful iteration --}}
-      {{/if}}
-    {{/if}}
-  {{/each}}
-
   <!-- Hero section — first image block becomes the background -->
   <section class="sv-campaign-hero" id="sv-campaign-hero">
     <div class="sv-campaign-hero-overlay"></div>
@@ -27,8 +17,8 @@
       {{#if channel.description}}
         <p class="sv-campaign-hero-description">{{channel.description}}</p>
       {{/if}}
-      <p class="sv-campaign-hero-meta">
-        by <a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}}</a>
+      <p class="sv-campaign-hero-meta tg-label">
+        <a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}}</a> · {{channel.length}} blocks
       </p>
     </div>
   </section>
@@ -40,11 +30,9 @@
     {{/each}}
   </main>
 
-  <!-- Footer -->
-  <footer class="sv-campaign-footer">
-    <a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}} on Are.na</a>
-    <span class="sv-campaign-footer-sep">&middot;</span>
-    <a href="https://tiny.garden">Built with tiny.garden</a>
+  <footer class="tg-footer tg-label">
+    <a href="https://www.are.na/{{channel.user.slug}}/{{channel.slug}}">{{channel.title}} on Are.na</a>
+    <a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}}</a>
   </footer>
 
   <!-- Set first image as hero background -->

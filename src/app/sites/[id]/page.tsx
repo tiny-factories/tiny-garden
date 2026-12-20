@@ -6,12 +6,16 @@ import Link from "next/link";
 import { ArrowBigLeft, ChevronDown } from "lucide-react";
 import { track } from "@/lib/track";
 import { SearchInput } from "@/components/search-input";
-import { IdeTextEditor } from "@/components/ide-text-editor";
+
 import { ThemeTokensPillEditor } from "@/components/theme-tokens-pill-editor";
 import { SegmentedControl } from "@/components/toolbar";
+import { SiteIndexingSettings } from "@/components/site-indexing-settings";
 import { SiteChannelSettingsCard } from "@/components/site-channel-settings-card";
 import { SiteSettingsSkeleton } from "@/components/sites-dashboard-skeletons";
 import { PlantIconFrame, SitePreviewColumn } from "@/components/site-preview-column";
+import { BuildIssueNotice } from "@/components/build-issue-notice";
+import { ReconnectChannelModal } from "@/components/reconnect-channel-modal";
+import { describeBuildError } from "@/lib/build-error-display";
 import {
   DEFAULT_THEME_COLORS,
   DEFAULT_THEME_FONTS,
@@ -21,6 +25,13 @@ import {
   type ThemeColors,
   type ThemeFonts,
 } from "@/lib/theme-css-tokens";
+import dynamic from "next/dynamic";
+
+// CodeMirror is ~150 KB; load it only when an editor actually renders.
+const IdeTextEditor = dynamic(
+  () => import("@/components/ide-text-editor").then((m) => m.IdeTextEditor),
+  { ssr: false, loading: () => <div className="min-h-[12rem] rounded border border-neutral-200 dark:border-neutral-800" aria-busy="true" /> }
+);
 
 interface Site {
   id: string;
@@ -33,12 +44,19 @@ interface Site {
   customDomain: string | null;
   domainVerified: boolean;
   lastBuiltAt: string | null;
+  /** Set when the last build failed; cleared on success. */
+  lastBuildError: string | null;
+  noindex?: boolean;
+  allowAiTraining?: boolean;
+  lang?: string;
 }
 
 interface Template {
   id: string;
   name: string;
   description: string;
+  /** Retired: only listed for the site that already uses it. */
+  hidden?: boolean;
 }
 
 interface AccountInfo {
@@ -184,6 +202,8 @@ export default function SiteSettingsPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const [site, setSite] = useState<Site | null>(null);
+  const [retryingBuild, setRetryingBuild] = useState(false);
+  const [retryBuildMessage, setRetryBuildMessage] = useState<string | null>(null);
   const [account, setAccount] = useState<AccountInfo | null>(null);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplate, setSelectedTemplate] = useState<string>("");
@@ -200,6 +220,7 @@ export default function SiteSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [activeTab, setActiveTab] = useState<SettingsTab>("settings");
+  const [reconnectOpen, setReconnectOpen] = useState(false);
   const [domainInput, setDomainInput] = useState("");
   const [domainStatus, setDomainStatus] = useState<{
     domain: string | null;
@@ -364,7 +385,9 @@ export default function SiteSettingsPage() {
           setAccount(acc as AccountInfo);
         }
         if (Array.isArray(tmpls)) {
-          setTemplates(tmpls as Template[]);
+          setTemplates(
+            (tmpls as Template[]).filter((t) => !t.hidden || t.id === s?.template)
+          );
         }
         if (domain && typeof domain === "object" && !("error" in domain && domain.error)) {
           setDomainStatus(domain);
@@ -402,6 +425,83 @@ export default function SiteSettingsPage() {
       cancelled = true;
     };
   }, [id]);
+
+  async function handleRetryBuild() {
+    if (typeof id !== "string") return;
+    setRetryingBuild(true);
+    setRetryBuildMessage(null);
+    try {
+      const res = await fetch(`/api/sites/${id}/build`, { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        // 429 = build cooldown/quota; the route's message explains when to try again.
+        if (res.status === 429 && data && typeof data.error === "string") {
+          setRetryBuildMessage(data.error);
+        }
+      }
+      const list = await fetch(`/api/sites`).then((r) => (r.ok ? r.json() : null));
+      if (Array.isArray(list)) {
+        setUserSites(list);
+        const s = list.find((x: Site) => x.id === id);
+        if (s) setSite(s);
+      }
+      setPreviewRev((n) => n + 1);
+      track(res.ok ? "rebuild-completed" : "rebuild-failed", {
+        subdomain: site?.subdomain ?? "",
+        source: "build-issue-notice",
+      });
+    } catch {
+      setRetryBuildMessage("Couldn't reach tiny.garden. Check your connection and try again.");
+    } finally {
+      setRetryingBuild(false);
+    }
+  }
+
+  async function handleChannelUpdated({
+    channelSlug,
+    channelTitle,
+  }: {
+    channelSlug: string;
+    channelTitle: string;
+  }) {
+    if (!site) return;
+    // Server clears lastBuildError on channel change and rebuilds in the background.
+    setSite((prev) =>
+      prev ? { ...prev, channelSlug, channelTitle, lastBuildError: null } : prev
+    );
+    setUserSites((prev) =>
+      prev.map((s) =>
+        s.id === site.id ? { ...s, channelSlug, channelTitle } : s
+      )
+    );
+    setPreviewRev((n) => n + 1);
+    if (typeof id !== "string") return;
+    const cssRes = await fetch(`/api/sites/${id}/css`);
+    if (!cssRes.ok) return;
+    const cssPayload = await cssRes.json();
+    if (
+      cssPayload &&
+      typeof cssPayload === "object" &&
+      "css" in cssPayload &&
+      typeof (cssPayload as { css: unknown }).css === "string"
+    ) {
+      const loaded = (cssPayload as { css: string }).css;
+      const chRaw =
+        "channelCss" in cssPayload &&
+        typeof (cssPayload as { channelCss: unknown }).channelCss ===
+          "string"
+          ? (cssPayload as { channelCss: string }).channelCss
+          : "";
+      if (loaded.trim()) {
+        setCustomCss(loaded);
+      } else if (chRaw.trim()) {
+        setCustomCss(chRaw);
+      } else {
+        setCustomCss("");
+      }
+    }
+  }
+
 
   async function handleSave() {
     const parsed = parseThemeCss(themeCssDraft);
@@ -579,6 +679,38 @@ export default function SiteSettingsPage() {
             />
         </div>
 
+        {(() => {
+          const issue = describeBuildError(site.lastBuildError, {
+            hasLiveVersion: site.published && Boolean(site.lastBuiltAt),
+          });
+          if (!issue) return null;
+          return (
+            <div className="shrink-0 space-y-1">
+              <BuildIssueNotice
+                issue={issue}
+                onRetry={handleRetryBuild}
+                retrying={retryingBuild}
+                onChooseChannel={() => setReconnectOpen(true)}
+              />
+              {reconnectOpen && typeof id === "string" ? (
+                <ReconnectChannelModal
+                  siteId={id}
+                  subdomain={site.subdomain}
+                  channelSlug={site.channelSlug}
+                  channelTitle={site.channelTitle}
+                  otherSitesChannelSlugs={otherSitesChannelSlugs}
+                  onReselectCurrent={handleRetryBuild}
+                  onChannelUpdated={handleChannelUpdated}
+                  onClose={() => setReconnectOpen(false)}
+                />
+              ) : null}
+              {retryBuildMessage ? (
+                <p className="px-1 text-xs text-neutral-500 dark:text-neutral-400">{retryBuildMessage}</p>
+              ) : null}
+            </div>
+          );
+        })()}
+
         <div className="outline-none flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-6 md:flex-row md:items-stretch md:gap-6">
             <div className="flex min-h-0 w-full min-w-0 flex-1 flex-col gap-2 md:min-h-0">
@@ -668,6 +800,22 @@ export default function SiteSettingsPage() {
                     </button>
                   </div>
                 )}
+              </div>
+
+              {/* Search engines, AI crawlers, language */}
+              <div>
+                <h3 className="text-xs font-medium text-neutral-500 mb-3 dark:text-neutral-400">
+                  Search &amp; AI
+                </h3>
+                <SiteIndexingSettings
+                  siteId={site.id}
+                  initial={{
+                    noindex: site.noindex ?? false,
+                    allowAiTraining: site.allowAiTraining ?? true,
+                    lang: site.lang ?? "en",
+                  }}
+                  onSaved={(v) => setSite({ ...site, ...v })}
+                />
               </div>
 
               {/* Custom Domain */}
@@ -818,48 +966,16 @@ export default function SiteSettingsPage() {
                 )}
               </div>
 
+              <div id="site-channel-settings" className="scroll-mt-4">
               <SiteChannelSettingsCard
                 siteId={id}
                 channelSlug={site.channelSlug}
                 channelTitle={site.channelTitle}
                 otherSitesChannelSlugs={otherSitesChannelSlugs}
-                onChannelUpdated={async ({ channelSlug, channelTitle }) => {
-                  setSite((prev) =>
-                    prev ? { ...prev, channelSlug, channelTitle } : prev
-                  );
-                  setUserSites((prev) =>
-                    prev.map((s) =>
-                      s.id === site.id ? { ...s, channelSlug, channelTitle } : s
-                    )
-                  );
-                  setPreviewRev((n) => n + 1);
-                  if (typeof id !== "string") return;
-                  const cssRes = await fetch(`/api/sites/${id}/css`);
-                  if (!cssRes.ok) return;
-                  const cssPayload = await cssRes.json();
-                  if (
-                    cssPayload &&
-                    typeof cssPayload === "object" &&
-                    "css" in cssPayload &&
-                    typeof (cssPayload as { css: unknown }).css === "string"
-                  ) {
-                    const loaded = (cssPayload as { css: string }).css;
-                    const chRaw =
-                      "channelCss" in cssPayload &&
-                      typeof (cssPayload as { channelCss: unknown }).channelCss ===
-                        "string"
-                        ? (cssPayload as { channelCss: string }).channelCss
-                        : "";
-                    if (loaded.trim()) {
-                      setCustomCss(loaded);
-                    } else if (chRaw.trim()) {
-                      setCustomCss(chRaw);
-                    } else {
-                      setCustomCss("");
-                    }
-                  }
-                }}
+                onReselectCurrent={site.lastBuildError ? handleRetryBuild : undefined}
+                onChannelUpdated={handleChannelUpdated}
               />
+              </div>
                 </div>
               </div>
               )}

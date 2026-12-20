@@ -46,6 +46,7 @@ export function fileToTemplateBlock(file: SourceFile): TemplateBlock {
     type: kind === "image" || kind === "gif" ? "image" : "attachment",
     title: stripExtension(file.name),
     description: "",
+    alt: stripExtension(file.name),
     created_at: file.createdAt || now,
     updated_at: file.updatedAt || file.createdAt || now,
     position: file.position,

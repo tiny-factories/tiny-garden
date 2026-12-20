@@ -1,6 +1,14 @@
 import Link from "next/link";
 import { TerminalSquare, Search, RefreshCw, Download } from "lucide-react";
 import { CliTerminalDemo } from "@/components/cli-terminal-demo";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+  title: "Command-line tool",
+  description:
+    "Create, rebuild and manage your tiny.garden sites from the terminal with the tiny-garden CLI: search channels, publish sites and trigger rebuilds.",
+  path: "/cli",
+});
 
 function CliFeature({
   icon: Icon,
@@ -23,9 +31,6 @@ function CliFeature({
     </div>
   );
 }
-
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
 
 export default async function CliPage() {
   return (

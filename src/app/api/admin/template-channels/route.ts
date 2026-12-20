@@ -1,3 +1,5 @@
+import { revalidateTag } from "next/cache";
+import { TEMPLATE_EXAMPLES_CACHE_TAG } from "@/lib/template-example-token";
 import { NextRequest, NextResponse } from "next/server";
 import { ArenaClient } from "@/lib/arena";
 import { getSession } from "@/lib/session";
@@ -35,7 +37,11 @@ export async function GET() {
   });
 
   const diskIds = new Set(templatesDisk.map((t) => t.id));
-  const dbSlugs = new Set(rows.map((r) => r.templateSlug));
+  // DB-only rows matter only if an admin linked a channel; placeholders left behind
+  // by removed templates (seeded with a null channel) are skipped.
+  const dbSlugs = new Set(
+    rows.filter((r) => diskIds.has(r.templateSlug) || r.channelSlug).map((r) => r.templateSlug)
+  );
   const allSlugs = [...new Set([...diskIds, ...dbSlugs])].sort((a, b) =>
     a.localeCompare(b)
   );
@@ -121,6 +127,7 @@ export async function PUT(req: NextRequest) {
       create: { templateSlug, channelSlug: null, channelTitle: null },
       update: { channelSlug: null, channelTitle: null },
     });
+    revalidateTag(TEMPLATE_EXAMPLES_CACHE_TAG);
     return NextResponse.json({ ok: true, templateSlug, channelSlug: null });
   }
 
@@ -159,6 +166,7 @@ export async function PUT(req: NextRequest) {
       channelTitle: channel.title,
     },
   });
+  revalidateTag(TEMPLATE_EXAMPLES_CACHE_TAG);
 
   return NextResponse.json({
     ok: true,

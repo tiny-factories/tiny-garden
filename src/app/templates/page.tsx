@@ -1,10 +1,19 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { SITE_CARD_GRID_CLASS } from "@/lib/site-card-grid";
-import { loadTemplatesFromDisk } from "@/lib/templates-manifest";
+import { loadPickableTemplates } from "@/lib/templates-manifest";
+import { USER_CONTENT_IFRAME_SANDBOX } from "@/lib/user-content-headers";
+import { pageMetadata } from "@/lib/seo";
+
+export const metadata = pageMetadata({
+  title: "Templates",
+  description:
+    "Browse every tiny.garden template, including blog, gallery, portfolio, timeline and more, each rendered live from a real Are.na channel.",
+  path: "/templates",
+});
 
 export default async function TemplatesPage() {
-  const rows = await loadTemplatesFromDisk();
+  const rows = await loadPickableTemplates();
 
   return (
     <main className="min-h-screen w-full min-w-0 max-w-4xl mx-auto px-4 py-16 bg-white text-neutral-900 dark:bg-neutral-950 dark:text-neutral-100 font-sans">
@@ -41,6 +50,8 @@ export default async function TemplatesPage() {
                   <div className="aspect-[16/9] overflow-hidden relative">
                     <iframe
                       src={previewUrl}
+                      sandbox={USER_CONTENT_IFRAME_SANDBOX}
+                      loading="lazy"
                       className="w-[200%] h-[200%] origin-top-left scale-50 pointer-events-none"
                       tabIndex={-1}
                       title={`Preview of ${t.name}`}
@@ -58,7 +69,11 @@ export default async function TemplatesPage() {
               <div className="p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="text-sm font-medium truncate text-neutral-950 dark:text-neutral-50">{t.name}</p>
+                    <h2 className="text-sm font-medium truncate text-neutral-950 dark:text-neutral-50">
+                      <Link href={`/templates/${t.id}`} className="hover:underline underline-offset-2">
+                        {t.name}
+                      </Link>
+                    </h2>
                     <p className="text-xs text-neutral-400 line-clamp-2 dark:text-neutral-500">{t.description}</p>
                   </div>
                   <a

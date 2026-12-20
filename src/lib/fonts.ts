@@ -1,3 +1,5 @@
+import { isSafeFontFamilyName } from "./css-safety";
+
 // Built-in system fonts (no external loading needed)
 export const BUILTIN_FONTS: Record<string, string> = {
   system: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
@@ -76,7 +78,12 @@ export const FONT_PICKER_OPTIONS: FontPickerOption[] = (() => {
  * Font values prefixed with "gf:" are Google Fonts.
  */
 export function isGoogleFont(fontValue: string): boolean {
-  return fontValue.startsWith("gf:");
+  // Family names are interpolated into CSS; only accept plain names.
+  return (
+    typeof fontValue === "string" &&
+    fontValue.startsWith("gf:") &&
+    isSafeFontFamilyName(fontValue.slice(3))
+  );
 }
 
 /** Extract the Google Font family name from a "gf:Font Name" value */

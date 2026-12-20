@@ -7,18 +7,24 @@
   <link rel="stylesheet" href="style.css">
   <style>{{{site.custom_css}}}</style>
 </head>
-<body class="event-body">
-  <header class="event-hero">
-    <h1>{{channel.title}}</h1>
-    {{#if channel.description}}
-      <p>{{channel.description}}</p>
-    {{/if}}
+<body class="ev">
+  <header class="tg-intro">
+    <h1 class="tg-intro-title">{{channel.title}}</h1>
+    {{#if channel.description}}<p class="tg-intro-description">{{channel.description}}</p>{{/if}}
+    <p class="tg-intro-meta tg-label">
+      <a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}}</a> · {{channel.length}} blocks
+    </p>
   </header>
 
-  <main class="event-main">
+  <main class="ev-schedule">
     {{#each blocks}}
       {{> block}}
     {{/each}}
   </main>
+
+  <footer class="tg-footer tg-label">
+    <a href="https://www.are.na/{{channel.user.slug}}/{{channel.slug}}">{{channel.title}} on Are.na</a>
+    <a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}}</a>
+  </footer>
 </body>
 </html>

@@ -1,0 +1,79 @@
+import { NextRequest, NextResponse } from "next/server";
+import fs from "fs/promises";
+import path from "path";
+import { prisma } from "@/lib/db";
+import { servedSiteSecurityHeaders } from "@/lib/user-content-headers";
+import { serveSiteFile } from "@/lib/serve-site";
+import { filenameFromVisitorPath } from "@/lib/site-static-html";
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ subdomain: string; path?: string[] }> }
+) {
+  const { subdomain, path: pathParts } = await params;
+  // Middleware forwards the visitor path; fall back to the catch-all segments.
+  const requestedName = filenameFromVisitorPath(
+    req.headers.get("x-tiny-garden-site-path") ?? `/${(pathParts ?? []).join("/")}`
+  );
+  if (requestedName === null) {
+    return new NextResponse("Not found", { status: 404 });
+  }
+
+  // Check if site exists and is published
+  const site = await prisma.site.findUnique({
+    where: { subdomain },
+    select: {
+      blobUrl: true,
+      published: true,
+      subdomain: true,
+      customDomain: true,
+      domainVerified: true,
+      lastBuiltAt: true,
+      noindex: true,
+      allowAiTraining: true,
+    },
+  });
+
+  if (!site?.published) {
+    return new NextResponse("Not found", { status: 404 });
+  }
+
+  if (site.blobUrl) {
+    return serveSiteFile(req, { ...site, blobUrl: site.blobUrl }, requestedName);
+  }
+
+  // Fallback: serve from local filesystem (dev)
+  const generatedDir = path.join(process.cwd(), "generated", subdomain);
+
+  let filePath = `/${requestedName}`;
+  const fullPath = path.join(generatedDir, filePath);
+
+  if (!fullPath.startsWith(generatedDir)) {
+    return new NextResponse("Forbidden", { status: 403 });
+  }
+
+  try {
+    const content = await fs.readFile(fullPath);
+    const ext = path.extname(fullPath);
+    const contentTypes: Record<string, string> = {
+      ".html": "text/html; charset=utf-8",
+      ".css": "text/css",
+      ".js": "application/javascript",
+      ".json": "application/json",
+      ".xml": "application/xml; charset=utf-8",
+      ".png": "image/png",
+      ".jpg": "image/jpeg",
+      ".svg": "image/svg+xml",
+    };
+
+    return new NextResponse(content, {
+      headers: {
+        ...servedSiteSecurityHeaders(req.headers),
+        "Content-Type": contentTypes[ext] || "application/octet-stream",
+        "Cache-Control": "public, max-age=300",
+      },
+    });
+  } catch {
+    return new NextResponse("Not found", { status: 404 });
+  }
+}

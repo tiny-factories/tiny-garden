@@ -7,7 +7,7 @@
 
   {{#if (eq type "image")}}
     <figure class="course-figure">
-      <img src="{{image.display}}" alt="{{title}}" loading="lazy">
+      <img src="{{image.display}}"{{imgDims}} alt="{{alt}}" loading="lazy">
       {{#if title}}<figcaption>{{title}}</figcaption>{{/if}}
     </figure>
   {{/if}}

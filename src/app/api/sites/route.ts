@@ -6,6 +6,8 @@ import { isKnownTemplateSlug } from "@/lib/templates-manifest";
 import { getRequestAuth } from "@/lib/request-auth";
 import { themeToDbFields } from "@/lib/ai-site-theme";
 import { discordTeamNotify } from "@/lib/discord-team-notify";
+import { validateSubdomain } from "@/lib/subdomain";
+import { guardAndRecordBuild } from "@/lib/build-limits";
 
 // POST returns quickly but runs buildSite in after(); that work shares this invocation’s limit.
 export const maxDuration = 300;
@@ -30,12 +32,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized", code: "unauthorized" }, { status: 401 });
   }
 
-  const { channelSlug, channelTitle, template, subdomain, initialTheme } =
+  const { channelSlug, channelTitle, template, subdomain: rawSubdomain, initialTheme } =
     await req.json();
 
-  if (!channelSlug || !template || !subdomain) {
+  if (!channelSlug || !template || !rawSubdomain) {
     return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
   }
+
+  const subdomainCheck = validateSubdomain(rawSubdomain);
+  if (!subdomainCheck.ok) {
+    return NextResponse.json({ error: subdomainCheck.error }, { status: 400 });
+  }
+  const subdomain = subdomainCheck.value;
 
   if (!(await isKnownTemplateSlug(template))) {
     return NextResponse.json({ error: "Invalid template" }, { status: 400 });
@@ -71,12 +79,6 @@ export async function POST(req: NextRequest) {
     customCss?: string;
   } | undefined;
   if (initialTheme !== undefined && initialTheme !== null) {
-    if (!user.isAdmin) {
-      return NextResponse.json(
-        { error: "Initial theme is only available for admins." },
-        { status: 403 }
-      );
-    }
     const parsed = themeToDbFields(initialTheme);
     if (!parsed) {
       return NextResponse.json(
@@ -122,11 +124,23 @@ export async function POST(req: NextRequest) {
     })
   );
 
-  after(() =>
-    buildSite(site.id).catch((err) => {
-      console.error("Initial build failed for site", site.id, err);
-    })
-  );
+  const buildGuard = await guardAndRecordBuild({
+    siteId: site.id,
+    userId: auth.userId,
+    trigger: auth.method === "token" ? "cli_create" : "web_create",
+  });
+  if (buildGuard.allowed) {
+    after(() =>
+      buildSite(site.id).catch((err) => {
+        console.error("Initial build failed for site", site.id, err);
+      })
+    );
+  }
 
-  return NextResponse.json(site, { status: 201 });
+  return NextResponse.json(
+    buildGuard.allowed
+      ? site
+      : { ...site, buildSkipped: { code: buildGuard.code, message: buildGuard.message } },
+    { status: 201 }
+  );
 }

@@ -1,7 +1,7 @@
 <div class="dir-child-block dir-child-block--{{type}}">
   {{#if (eq type "image")}}
     <figure class="dir-child-figure">
-      <img src="{{image.display}}" alt="{{title}}" loading="lazy">
+      <img src="{{image.display}}" alt="{{alt}}" loading="lazy">
     </figure>
     {{#if title}}<h1 class="dir-child-title">{{title}}</h1>{{/if}}
     {{#if description}}<p class="dir-child-lead">{{description}}</p>{{/if}}

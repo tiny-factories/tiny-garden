@@ -24,7 +24,11 @@ model User {
   subscription      Subscription?
   apiTokens         ApiToken[]
   buildRequests     BuildRequest[]
+  aiThemeRequests   AiThemeRequest[]
   connectedAccounts ConnectedAccount[]
+
+  // Stripe webhooks look users up by customer id.
+  @@index([stripeCustomerId])
 }
 
 /// A non-Are.na content source the user has linked (Dropbox, Google Drive, …).
@@ -73,6 +77,9 @@ model Site {
   customDomain       String?   @unique
   domainVerified     Boolean   @default(false)
   iconSeed           Int? // Seed for procedural plant icon
+  noindex            Boolean   @default(false) // Hide from search engines (robots.txt + X-Robots-Tag)
+  allowAiTraining    Boolean   @default(true) // false → robots.txt blocks AI training crawlers
+  lang               String    @default("en") // <html lang> for generated pages
   lastBuiltAt        DateTime?
   lastBuildError     String? // Set when a build fails; cleared on success
   createdAt          DateTime  @default(now())
@@ -83,6 +90,10 @@ model Site {
   connectedAccount ConnectedAccount? @relation(fields: [connectedAccountId], references: [id])
   buildRequests    BuildRequest[]
 
+  // Dashboard list / account lookups filter by owner; landing + cron filter by flags.
+  @@index([userId, createdAt])
+  @@index([featured, published])
+  @@index([published, id])
   @@index([connectedAccountId])
 }
 
@@ -140,4 +151,15 @@ model TemplateExampleChannel {
   channelSlug  String?
   channelTitle String?
   updatedAt    DateTime @updatedAt
+}
+
+/// One row per AI theme generation request; used for per-user rate limits (src/lib/ai-theme-limits.ts).
+model AiThemeRequest {
+  id        String   @id @default(cuid())
+  userId    String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

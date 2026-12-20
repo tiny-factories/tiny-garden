@@ -186,7 +186,9 @@ export function indexForIndividualStep(step: IndividualSliderStep): number {
 }
 
 export function individualStepFromIndex(i: number): IndividualSliderStep {
-  const clamped = Math.max(0, Math.min(3, Math.round(Number(i))));
+  const n = Number(i);
+  if (!Number.isFinite(n)) return PWYC_DEFAULT_INDIVIDUAL_STEP;
+  const clamped = Math.max(0, Math.min(3, Math.round(n)));
   return INDIVIDUAL_SLIDER_STEPS[clamped]!;
 }
 
@@ -196,7 +198,9 @@ export function indexForSupportLevel(level: SupportLevel): number {
 }
 
 export function supportLevelFromIndex(i: number): SupportLevel {
-  const clamped = Math.max(0, Math.min(2, Math.round(Number(i))));
+  const n = Number(i);
+  if (!Number.isFinite(n)) return PWYC_DEFAULT_STUDIO_LEVEL;
+  const clamped = Math.max(0, Math.min(2, Math.round(n)));
   return SUPPORT_LEVELS[clamped]!;
 }
 

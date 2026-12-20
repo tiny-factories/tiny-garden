@@ -1,7 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
-import { put } from "@vercel/blob";
-import { ArenaClient } from "./arena";
+import { list, put } from "@vercel/blob";
+import { ArenaClient, type ArenaChannel } from "./arena";
 import {
   type AssetMap,
   type SiteData,
@@ -11,6 +11,7 @@ import {
   buildStaticSite,
   channelBlocksForTemplate,
   collectMirrorableAssetUrls,
+  contentTypeForSiteFile,
   hashAssetUrl,
   MAX_MIRROR_ASSET_BYTES,
 } from "./build-core";
@@ -26,6 +27,7 @@ import {
 import { prisma } from "./db";
 import { isKnownTemplateSlug } from "./templates-manifest";
 import { isExternalProvider, loadExternalBuildSource } from "./providers";
+import { purgeSiteCache } from "./site-cache";
 
 // Hosted build wrapper: Prisma site rows, provider dispatch, and Vercel Blob
 // (or generated/ filesystem) persistence around the pure core in build-core.ts.
@@ -118,6 +120,30 @@ async function downloadAndUploadAsset(
 }
 
 /**
+ * Assets already mirrored for this site, keyed by URL hash (the blob filename stem).
+ * Lets rebuilds skip re-downloading/re-uploading unchanged images.
+ */
+async function listMirroredAssets(blobPath: string, blobToken: string): Promise<Map<string, string>> {
+  const byHash = new Map<string, string>();
+  let cursor: string | undefined;
+  try {
+    do {
+      const page = await list({ prefix: `${blobPath}/`, cursor, limit: 1000, token: blobToken });
+      for (const b of page.blobs) {
+        const file = b.pathname.slice(b.pathname.lastIndexOf("/") + 1);
+        const stem = file.includes(".") ? file.slice(0, file.lastIndexOf(".")) : file;
+        byHash.set(stem, b.url);
+      }
+      cursor = page.hasMore ? page.cursor : undefined;
+    } while (cursor);
+  } catch (err) {
+    // Listing is an optimisation only — fall back to mirroring everything.
+    console.warn(`[build/assets] list failed prefix=${blobPath}`, err);
+  }
+  return byHash;
+}
+
+/**
  * Mirror block/avatar assets to Blob. Map values are the final proxied URLs
  * (via /api/asset so links never expire), ready for the core's URL rewriting.
  */
@@ -130,10 +156,20 @@ async function processAssets(
   logSite?: string
 ): Promise<AssetMap> {
   const assetMap: AssetMap = new Map();
-  const { urls: unique, attachmentSkipReasons } = collectMirrorableAssetUrls(
+  const { urls: deduped, attachmentSkipReasons } = collectMirrorableAssetUrls(
     blocks,
     avatarUrl
   );
+  const proxied = (blobUrl: string) => `${appUrl}/api/asset?url=${encodeURIComponent(blobUrl)}`;
+
+  // Reuse anything mirrored by a previous build.
+  const mirrored = await listMirroredAssets(blobPath, blobToken);
+  const unique: string[] = [];
+  for (const url of deduped) {
+    const existing = mirrored.get(hashAssetUrl(url));
+    if (existing) assetMap.set(url, proxied(existing));
+    else unique.push(url);
+  }
 
   // Download and upload in small batches to cap peak memory (serverless ~1GB).
   for (let i = 0; i < unique.length; i += 5) {
@@ -143,23 +179,32 @@ async function processAssets(
     );
     batch.forEach((url, idx) => {
       if (results[idx]) {
-        assetMap.set(url, `${appUrl}/api/asset?url=${encodeURIComponent(results[idx]!)}`);
+        assetMap.set(url, proxied(results[idx]!));
       }
     });
   }
 
-  if (logSite && (Object.keys(attachmentSkipReasons).length > 0 || unique.length > 0)) {
+  if (logSite && (Object.keys(attachmentSkipReasons).length > 0 || deduped.length > 0)) {
     console.info(
-      `[build/assets] site=${logSite} phase=summary source_urls=${unique.length} mirrored_to_blob=${assetMap.size} attachment_mirror_skips=${JSON.stringify(attachmentSkipReasons)}`
+      `[build/assets] site=${logSite} phase=summary source_urls=${deduped.length} reused=${deduped.length - unique.length} mirrored_to_blob=${assetMap.size} attachment_mirror_skips=${JSON.stringify(attachmentSkipReasons)}`
     );
   }
 
   return assetMap;
 }
 
-export async function buildSite(siteId: string): Promise<string> {
+export interface BuildSiteOptions {
+  /** Channel already fetched by the caller (cron checks staleness first) — skips a refetch. */
+  prefetchedChannel?: ArenaChannel;
+  /** Cap on Are.na 429 back-off for batch callers. */
+  maxRateLimitWaitMs?: number;
+}
+
+const UPLOAD_CONCURRENCY = 8;
+
+export async function buildSite(siteId: string, opts: BuildSiteOptions = {}): Promise<string> {
   try {
-    return await runBuild(siteId);
+    return await runBuild(siteId, opts);
   } catch (error) {
     const status = arenaStatusFromError(error);
     const code = buildErrorCodeForArenaStatus(status);
@@ -174,7 +219,7 @@ export async function buildSite(siteId: string): Promise<string> {
   }
 }
 
-async function runBuild(siteId: string): Promise<string> {
+async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<string> {
   const site = await prisma.site.findUniqueOrThrow({
     where: { id: siteId },
     include: { user: true },
@@ -191,8 +236,10 @@ async function runBuild(siteId: string): Promise<string> {
     sourceBlocks = source.blocks;
     channelCss = source.channelCss;
   } else {
-    const client = new ArenaClient(site.user.arenaToken);
-    const channel = await client.getChannel(site.channelSlug);
+    const client = new ArenaClient(site.user.arenaToken, {
+      maxRateLimitWaitMs: opts.maxRateLimitWaitMs,
+    });
+    const channel = opts.prefetchedChannel ?? (await client.getChannel(site.channelSlug));
     const blocks = await client.getAllChannelBlocks(site.channelSlug);
     channelCss = extractChannelStylesCss(blocks);
     sourceChannel = arenaChannelToSiteDataChannel(channel);
@@ -235,20 +282,35 @@ async function runBuild(siteId: string): Promise<string> {
     themeFonts: site.themeFonts,
     iconSeed: site.iconSeed,
     assetMap,
+    lang: site.lang,
+    appUrl,
   });
 
   if (blobToken) {
-    let indexBlobUrl = "";
-    for (const [filename, html] of files) {
-      const blob = await put(`${blobSitePrefix}/${filename}`, html, {
-        access: "private",
-        contentType: "text/html",
-        addRandomSuffix: false,
-        allowOverwrite: true,
-        token: blobToken,
-      });
-      if (filename === "index.html") indexBlobUrl = blob.url;
+    // Upload child pages/feeds in small concurrent batches; index.html last so a
+    // half-finished build never points visitors at pages that aren't there yet.
+    const entries = [...files].filter(([filename]) => filename !== "index.html");
+    for (let i = 0; i < entries.length; i += UPLOAD_CONCURRENCY) {
+      await Promise.all(
+        entries.slice(i, i + UPLOAD_CONCURRENCY).map(([filename, body]) =>
+          put(`${blobSitePrefix}/${filename}`, body, {
+            access: "private",
+            contentType: contentTypeForSiteFile(filename),
+            addRandomSuffix: false,
+            allowOverwrite: true,
+            token: blobToken,
+          })
+        )
+      );
     }
+    const indexBlob = await put(`${blobSitePrefix}/index.html`, files.get("index.html") ?? "", {
+      access: "private",
+      contentType: "text/html",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      token: blobToken,
+    });
+    const indexBlobUrl = indexBlob.url;
 
     await prisma.site.update({
       where: { id: siteId },
@@ -259,6 +321,8 @@ async function runBuild(siteId: string): Promise<string> {
         lastBuildError: null,
       },
     });
+    // New HTML is in Blob — drop the CDN's cached copy.
+    await purgeSiteCache(site.subdomain);
 
     return indexBlobUrl;
   } else {

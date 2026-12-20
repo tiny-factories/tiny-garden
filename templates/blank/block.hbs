@@ -1,6 +1,6 @@
 <div class="block-item block-item-{{@index}} block-item--{{type}}">
   {{#if (eq type "image")}}
-    <img src="{{image.display}}" alt="{{title}}" loading="lazy">
+    <img src="{{image.display}}"{{imgDims}} alt="{{alt}}" loading="lazy">
   {{/if}}
 
   {{#if (eq type "text")}}
@@ -17,7 +17,7 @@
 
   {{#if (eq type "attachment")}}
     {{#if image.display}}
-      <img src="{{image.display}}" alt="{{attachment.alt_text}}" loading="lazy" style="max-width:100%">
+      <img src="{{image.display}}"{{imgDims}} alt="{{attachment.alt_text}}" loading="lazy" style="max-width:100%">
     {{else}}
       {{#if (eq attachment.kind "video")}}
         <video controls preload="metadata" style="max-width:100%">

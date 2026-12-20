@@ -7,32 +7,33 @@
   <link rel="stylesheet" href="style.css">
   <style>{{{site.custom_css}}}</style>
 </head>
-<body class="lib-body">
-  <main class="lib-shell">
-    <header class="lib-header">
+<body class="lb">
+  <main class="lb-shell">
+    <header class="lb-header">
       {{#if channel.user.avatar_url}}
-        <img class="lib-avatar" src="{{channel.user.avatar_url}}" alt="{{channel.user.name}}" loading="lazy">
+        <img class="lb-avatar" src="{{channel.user.avatar_url}}" alt="" loading="lazy">
       {{/if}}
-      <h1>{{channel.title}}</h1>
-      {{#if channel.description}}
-        <p class="lib-description">{{channel.description}}</p>
-      {{/if}}
+      <h1 class="lb-title">{{channel.title}}</h1>
+      {{#if channel.description}}<p class="tg-intro-description lb-description">{{channel.description}}</p>{{/if}}
+      <p class="tg-label"><a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}}</a></p>
     </header>
 
-    <section class="lib-links">
+    <nav class="lb-links" aria-label="Links">
       {{#each blocks}}
         {{#if (eq type "link")}}
-          <a class="lib-link-card" href="{{link.url}}" target="_blank" rel="noopener">
-            <span class="lib-link-title">{{#if link.title}}{{link.title}}{{else}}{{link.url}}{{/if}}</span>
-            {{#if link.description}}
-              <span class="lib-link-description">{{link.description}}</span>
-            {{/if}}
+          <a class="tg-card lb-link" href="{{link.url}}" target="_blank" rel="noopener">
+            {{#if link.thumbnail}}<img class="lb-link-thumb" src="{{link.thumbnail}}" alt="" loading="lazy">{{/if}}
+            <span class="tg-card-body">
+              <span class="tg-card-title">{{#if link.title}}{{link.title}}{{else}}{{link.url}}{{/if}}</span>
+              {{#if link.description}}<span class="tg-card-description">{{link.description}}</span>{{/if}}
+            </span>
+            <span class="lb-arrow" aria-hidden="true">↗</span>
           </a>
         {{/if}}
       {{/each}}
-    </section>
+    </nav>
 
-    <section class="lib-content">
+    <section class="lb-content">
       {{#each blocks}}
         {{#unless (eq type "link")}}
           {{> block}}
@@ -40,5 +41,10 @@
       {{/each}}
     </section>
   </main>
+
+  <footer class="tg-footer tg-label">
+    <a href="https://www.are.na/{{channel.user.slug}}/{{channel.slug}}">{{channel.title}} on Are.na</a>
+    <a href="https://www.are.na/{{channel.user.slug}}">{{channel.user.name}}</a>
+  </footer>
 </body>
 </html>

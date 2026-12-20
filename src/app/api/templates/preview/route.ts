@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import Handlebars from "handlebars";
 import fs from "fs/promises";
@@ -18,9 +19,16 @@ import {
   resolveSiteCustomCss,
 } from "@/lib/channel-styles";
 import { fontFamilyCSS, googleFontsLinkTag } from "@/lib/fonts";
+import { escapeCssForStyleTag, safeCssColor } from "@/lib/css-safety";
+import { isKnownTemplateSlug } from "@/lib/templates-manifest";
+import { userContentHtmlHeaders } from "@/lib/user-content-headers";
+import { IMG_DIMS_CSS, registerImageHelpers } from "@/lib/template-image-helpers";
 import { prisma } from "@/lib/db";
 import { getRequestAuth } from "@/lib/request-auth";
-import { getArenaTokenForTemplateExamples } from "@/lib/template-example-token";
+import {
+  getArenaTokenForTemplateExamples,
+  TEMPLATE_EXAMPLES_CACHE_TAG,
+} from "@/lib/template-example-token";
 import { registerFeatureRequestHandlebarsHelpers } from "@/lib/feature-request-status";
 import {
   enrichFeatureRequestSiteData,
@@ -36,16 +44,12 @@ function escapeHtmlAttr(value: string): string {
     .replace(/</g, "&lt;");
 }
 
-/** Avoid breaking out of &lt;style&gt; when previewing unsaved CSS. */
-function stripUnsafeForStyleInjection(css: string): string {
-  return css.replace(/</g, "");
-}
-
 // Register helpers (keep in sync with src/lib/build.ts)
 Handlebars.registerHelper("eq", (a: unknown, b: unknown) => a === b);
 Handlebars.registerHelper("gt", (a: unknown, b: unknown) => Number(a) > Number(b));
 registerFeatureRequestHandlebarsHelpers(Handlebars);
 registerFeatureRequestRowHelpers(Handlebars);
+registerImageHelpers(Handlebars);
 Handlebars.registerHelper("isReservedStylesCssTitle", (title: unknown) =>
   typeof title === "string" && isReservedStylesCssTitle(title)
 );
@@ -69,6 +73,26 @@ Handlebars.registerHelper("finderOpenUrl", function (this: TemplateBlock) {
 Handlebars.registerHelper("finderThumbContain", function (this: TemplateBlock) {
   return finderThumbContain(this);
 });
+
+/**
+ * Example channel contents for public previews. Cached (15 min) so /templates and the
+ * new-site picker don't paginate a whole Are.na channel on every iframe load, and so the
+ * example token isn't spent per visitor.
+ */
+const getExampleChannelData = unstable_cache(
+  async (channelSlug: string) => {
+    const token = await getArenaTokenForTemplateExamples();
+    if (!token) return null;
+    const client = new ArenaClient(token);
+    const [channel, blocks] = await Promise.all([
+      client.getChannel(channelSlug),
+      client.getAllChannelBlocks(channelSlug),
+    ]);
+    return { channel, blocks };
+  },
+  ["template-example-channel"],
+  { revalidate: 900, tags: [TEMPLATE_EXAMPLES_CACHE_TAG] }
+);
 
 export type TemplatePreviewInput = {
   template: string;
@@ -97,6 +121,19 @@ async function buildPreviewResponse(
     previewCustomCss,
   }: TemplatePreviewInput
 ): Promise<NextResponse> {
+  // Only render templates that exist on disk (no path traversal via `template`).
+  if (!(await isKnownTemplateSlug(template))) {
+    return NextResponse.json(
+      { error: `Template "${template}" not found` },
+      { status: 404 }
+    );
+  }
+  // Theme values are interpolated into CSS — drop anything that isn't a plain color value.
+  bg = safeCssColor(bg);
+  text = safeCssColor(text);
+  accent = safeCssColor(accent);
+  border = safeCssColor(border);
+
   const templateDir = path.join(process.cwd(), "templates", template);
 
   try {
@@ -111,8 +148,12 @@ async function buildPreviewResponse(
         ),
       ]);
 
+    // Partials are passed per render (not Handlebars.registerPartial) so
+    // concurrent previews of different templates can't swap block markup
+    // while this request awaits DB / Are.na below.
+    const partials: Record<string, HandlebarsTemplateDelegate> = {};
     if (blockPartialSource) {
-      Handlebars.registerPartial("block", blockPartialSource);
+      partials.block = Handlebars.compile(blockPartialSource);
     }
 
     const inlinedSource = templateSource.replace(
@@ -187,12 +228,14 @@ async function buildPreviewResponse(
               channelCss
             );
             if (effectiveCss) {
-              ownerCustomCss = `<style id="tiny-garden-site-css">\n${effectiveCss}\n</style>`;
+              ownerCustomCss = `<style id="tiny-garden-site-css">\n${escapeCssForStyleTag(effectiveCss)}\n</style>`;
             }
           } catch {
             /* mock channel/blocks; preview still works */
           }
         }
+      }
+      if (site && auth && site.userId === auth.userId) {
         const origin = request.nextUrl.origin;
         const iconUrl = new URL(`/api/sites/${site.id}/icon`, origin).href;
         const pageUrl = request.nextUrl.toString();
@@ -214,26 +257,20 @@ async function buildPreviewResponse(
     }
 
     if (!filledPreviewFromSite) {
-      const [exampleRow, exampleToken] = await Promise.all([
-        prisma.templateExampleChannel.findUnique({
-          where: { templateSlug: template },
-        }),
-        getArenaTokenForTemplateExamples(),
-      ]);
-      if (exampleRow?.channelSlug && exampleToken) {
+      const exampleRow = await prisma.templateExampleChannel.findUnique({
+        where: { templateSlug: template },
+      });
+      if (exampleRow?.channelSlug) {
         try {
-          const client = new ArenaClient(exampleToken);
-          const slug = exampleRow.channelSlug;
-          const [arenaChannel, arenaBlocks] = await Promise.all([
-            client.getChannel(slug),
-            client.getAllChannelBlocks(slug),
-          ]);
+          const example = await getExampleChannelData(exampleRow.channelSlug);
+          if (!example) throw new Error("no example token");
+          const { channel: arenaChannel, blocks: arenaBlocks } = example;
           previewChannel = arenaChannelToSiteDataChannel(arenaChannel);
           previewBlocks = channelBlocksForTemplate(arenaBlocks);
           const channelCss = extractChannelStylesCss(arenaBlocks);
           const effectiveCss = resolveSiteCustomCss(null, channelCss);
           if (effectiveCss) {
-            ownerCustomCss = `<style id="tiny-garden-site-css">\n${effectiveCss}\n</style>`;
+            ownerCustomCss = `<style id="tiny-garden-site-css">\n${escapeCssForStyleTag(effectiveCss)}\n</style>`;
           }
         } catch {
           /* keep mock */
@@ -247,7 +284,7 @@ async function buildPreviewResponse(
         previewCustomCss.length > MAX_PREVIEW_CUSTOM_CSS
           ? previewCustomCss.slice(0, MAX_PREVIEW_CUSTOM_CSS)
           : previewCustomCss;
-      const safe = stripUnsafeForStyleInjection(raw);
+      const safe = escapeCssForStyleTag(raw);
       previewInlineCss = `<style id="tiny-garden-preview-custom">\n${safe}\n</style>`;
     }
 
@@ -257,10 +294,13 @@ async function buildPreviewResponse(
       blocks: previewBlocks,
       site: { ...MOCK_SITE_DATA.site, template },
     });
-    let html = compiledTemplate({ ...siteData, styles: styleContent });
+    let html = compiledTemplate(
+      { ...siteData, styles: styleContent },
+      { partials }
+    );
 
     const injection =
-      fontLinks + themeCSS + siteHead + ownerCustomCss + previewInlineCss;
+      IMG_DIMS_CSS + fontLinks + themeCSS + siteHead + ownerCustomCss + previewInlineCss;
     if (injection) {
       if (html.includes("</head>")) {
         html = html.replace("</head>", `${injection}</head>`);
@@ -270,12 +310,19 @@ async function buildPreviewResponse(
     }
 
     return new NextResponse(html, {
-      headers: {
+      headers: userContentHtmlHeaders({
         "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": "private, no-store",
-      },
+        // Plain example previews are the same for everyone → CDN-cacheable. Anything
+        // personalised (site data, theme params, draft CSS) stays private.
+        "Cache-Control":
+          !siteId && !hasTheme && !previewCustomCss && (request.method === "GET" || request.method === "HEAD")
+            ? "public, max-age=300, s-maxage=900, stale-while-revalidate=86400"
+            : "private, no-store",
+      }),
     });
-  } catch {
+  } catch (err) {
+    // Render errors used to be swallowed here and reported as "not found".
+    console.error(`[templates/preview] failed to render "${template}":`, err);
     return NextResponse.json(
       { error: `Template "${template}" not found` },
       { status: 404 }

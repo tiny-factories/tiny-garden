@@ -1,8 +1,9 @@
 import Handlebars from "handlebars";
+import { escapeCssForStyleTag, safeCssColor } from "./css-safety";
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
-import { ArenaBlock, ArenaChannel } from "./arena";
+import { ArenaBlock, ArenaChannel, arenaPlainText } from "./arena";
 import {
   type AttachmentKind,
   classifyAttachment,
@@ -17,6 +18,17 @@ import {
 import { fontFamilyCSS, googleFontsLinkTag } from "./fonts";
 import { generatePlantSVG, generatePlantDataURI, seedFromSubdomain } from "./garden-icon";
 import { registerFeatureRequestHandlebarsHelpers } from "./feature-request-status";
+import { IMG_DIMS_CSS, registerImageHelpers } from "./template-image-helpers";
+import {
+  arenaChannelUrl,
+  buildSiteFeed,
+  buildSiteLlmsTxt,
+  applyHtmlLang,
+  plainText,
+  siteSeoContext,
+  siteSeoHead,
+  type SiteSeoContext,
+} from "./site-seo";
 import {
   enrichFeatureRequestSiteData,
   registerFeatureRequestRowHelpers,
@@ -66,8 +78,7 @@ export function arenaChannelToSiteDataChannel(
   return {
     title: channel.title,
     slug: channel.slug,
-    description:
-      typeof channel.description === "string" ? channel.description : "",
+    description: arenaPlainText(channel.description),
     user: {
       name:
         channel.owner?.name ||
@@ -94,6 +105,8 @@ export interface TemplateBlock {
   type: "image" | "text" | "link" | "media" | "attachment";
   title: string;
   description: string;
+  /** Plain-text alt for images: title → description → "" (decorative). */
+  alt: string;
   created_at: string;
   updated_at: string;
   position: number;
@@ -216,7 +229,8 @@ function normalizeBlock(block: ArenaBlock): TemplateBlock {
     id: block.id,
     type: typeMap[rawType] || (block.image ? "image" : "text"),
     title: block.title || "",
-    description: block.description || "",
+    description: arenaPlainText(block.description),
+    alt: plainText(block.title, 200) || plainText(arenaPlainText(block.description), 200),
     created_at: block.created_at,
     updated_at: block.updated_at,
     position: block.position,
@@ -253,17 +267,20 @@ function normalizeBlock(block: ArenaBlock): TemplateBlock {
     normalized.source_url = original || display;
   }
 
-  if (block.content_html) {
-    normalized.content = typeof block.content_html === "string"
-      ? block.content_html
-      : String(block.content_html);
-  } else if (block.content) {
-    normalized.content = typeof block.content === "string"
-      ? block.content
-      : (block.content as Record<string, unknown>).html as string
-        || (block.content as Record<string, unknown>).text as string
-        || JSON.stringify(block.content);
-  }
+  // v2 sends strings; v3 sends MarkdownContent objects ({ html, markdown, plain }).
+  // Never String() an object here: that rendered "[object Object]" on live sites.
+  const richToHtml = (value: unknown): string => {
+    if (typeof value === "string") return value;
+    if (value && typeof value === "object") {
+      const o = value as Record<string, unknown>;
+      for (const k of ["html", "text", "plain", "markdown"]) {
+        if (typeof o[k] === "string" && o[k]) return o[k] as string;
+      }
+    }
+    return "";
+  };
+  const content = richToHtml(block.content_html) || richToHtml(block.content);
+  if (content) normalized.content = content;
 
   if (block.source) {
     normalized.link = {
@@ -553,6 +570,7 @@ Handlebars.registerHelper("eq", (a: unknown, b: unknown) => a === b);
 Handlebars.registerHelper("gt", (a: unknown, b: unknown) => Number(a) > Number(b));
 registerFeatureRequestHandlebarsHelpers(Handlebars);
 registerFeatureRequestRowHelpers(Handlebars);
+registerImageHelpers(Handlebars);
 
 /**
  * When Are.na omits image pixel dimensions, photography layout falls back to this cycle
@@ -724,16 +742,34 @@ function handlebarsEscape(text: string): string {
  * raw form and the Handlebars-escaped form templates emit (Are.na image URLs
  * contain `=` padding, which {{expr}} escapes to `&#x3D;`).
  */
+/** Compiled once per asset map; reused for index.html and every block page. */
+const rewriteCache = new WeakMap<AssetMap, { re: RegExp; lookup: Map<string, string> } | null>();
+
 export function rewriteAssetUrls(html: string, assetMap: AssetMap): string {
-  let result = html;
-  for (const [original, replacement] of assetMap) {
-    for (const variant of new Set([original, handlebarsEscape(original)])) {
-      const escaped = variant.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      result = result.replace(new RegExp(escaped, "g"), replacement);
+  let compiled = rewriteCache.get(assetMap);
+  if (compiled === undefined) {
+    if (assetMap.size === 0) {
+      compiled = null;
+    } else {
+      const lookup = new Map<string, string>();
+      for (const [original, replacement] of assetMap) {
+        for (const variant of [original, handlebarsEscape(original)]) {
+          if (!lookup.has(variant)) lookup.set(variant, replacement);
+        }
+      }
+      // Longest first so a URL that prefixes another never wins the alternation.
+      const alternatives = [...lookup.keys()]
+        .sort((a, b) => b.length - a.length)
+        .map((u) => u.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      compiled = { re: new RegExp(alternatives.join("|"), "g"), lookup };
     }
+    rewriteCache.set(assetMap, compiled);
   }
-  return result;
+  if (!compiled) return html;
+  // One pass over the HTML instead of one full scan per asset (index + every block page).
+  return html.replace(compiled.re, (m) => compiled!.lookup.get(m) ?? m);
 }
+
 
 /** Stable short name for a mirrored asset URL. */
 export function hashAssetUrl(url: string): string {
@@ -836,28 +872,37 @@ function applyStaticPageFinishes(
     themeFontLinks: string;
     themeOverrideCss: string;
     effectiveCustomCss: string;
-  }
+    seo?: SiteSeoContext | null;
+    lang?: string;
+  },
+  page?: TemplateBlock
 ): string {
-  let out = html;
+  let out = opts.lang ? applyHtmlLang(html, opts.lang) : html;
   if (opts.styleContent) {
     out = out.replace(
       /<link[^>]*rel=["']stylesheet["'][^>]*href=["']style\.css["'][^>]*\/?>/i,
       `<style>${opts.styleContent}</style>`
     );
   }
-  out = out.replace("</head>", `<link rel="icon" type="image/svg+xml" href="${opts.faviconURI}">\n</head>`);
+  out = out.replace(
+    "</head>",
+    `${opts.seo ? siteSeoHead(opts.seo, page) : ""}<link rel="icon" type="image/svg+xml" href="${opts.faviconURI}">\n${IMG_DIMS_CSS}\n</head>`
+  );
   if (out.includes("</body>")) {
     out = out.replace("</body>", `${opts.gardenFooter}\n</body>`);
   } else {
     out += opts.gardenFooter;
   }
   const themeInjection =
-    opts.themeFontLinks + (opts.themeOverrideCss ? `<style>${opts.themeOverrideCss}</style>\n` : "");
+    opts.themeFontLinks +
+    (opts.themeOverrideCss ? `<style>${escapeCssForStyleTag(opts.themeOverrideCss)}</style>\n` : "");
   if (themeInjection) {
     out = out.replace("</head>", `${themeInjection}</head>`);
   }
   if (opts.effectiveCustomCss) {
-    const siteCssInjection = `<style id="tiny-garden-site-css">\n${opts.effectiveCustomCss}\n</style>\n`;
+    // Site CSS can come from a channel's styles.css block (any channel collaborator) — never let it
+    // close the <style> element.
+    const siteCssInjection = `<style id="tiny-garden-site-css">\n${escapeCssForStyleTag(opts.effectiveCustomCss)}\n</style>\n`;
     if (out.includes("</head>")) {
       out = out.replace("</head>", `${siteCssInjection}</head>`);
     } else {
@@ -885,11 +930,15 @@ async function emitBlockDetailPages(params: {
   const detailSrc = await fs.readFile(detailPath, "utf-8").catch(() => null);
   const pageSrc = await fs.readFile(pagePath, "utf-8").catch(() => null);
   if (!detailSrc || !pageSrc) return;
-  Handlebars.registerPartial("blockDetail", detailSrc);
+  // Per-render partials (not registerPartial): concurrent builds share the Handlebars instance.
+  const partials = { blockDetail: Handlebars.compile(detailSrc) };
   const pageTemplate = Handlebars.compile(pageSrc);
   for (const block of params.siteData.blocks) {
-    let pageHtml = pageTemplate({ ...params.siteData, block, styles: params.styleContent });
-    pageHtml = applyStaticPageFinishes(pageHtml, params.finishOpts);
+    let pageHtml = pageTemplate(
+      { ...params.siteData, block, styles: params.styleContent },
+      { partials }
+    );
+    pageHtml = applyStaticPageFinishes(pageHtml, params.finishOpts, block);
     if (params.assetMap.size > 0) {
       pageHtml = rewriteAssetUrls(pageHtml, params.assetMap);
     }
@@ -924,10 +973,20 @@ export interface BuildStaticSiteInput {
   };
   /** URL rewrites applied to all emitted pages (mirrored assets). Empty/omitted = keep source URLs. */
   assetMap?: AssetMap;
+  /** `<html lang>` for generated pages (Site.lang). Omitted = leave the template's value. */
+  lang?: string;
+  /**
+   * App origin for SEO head tags, JSON-LD and llms.txt. Omit to skip SEO extras
+   * (self-hosted exports without a tiny.garden app).
+   */
+  appUrl?: string;
 }
 
 export interface BuildStaticSiteOutput {
-  /** filename → page HTML (index.html plus any block-*.html child pages). CSS is inlined. */
+  /**
+   * filename → contents: index.html, any block-*.html child pages (CSS inlined), plus
+   * feed.xml and (when appUrl is set) llms.txt. Use contentTypeForSiteFile() when uploading.
+   */
   files: Map<string, string>;
   siteData: SiteData;
 }
@@ -957,7 +1016,8 @@ export async function buildStaticSite(
       subdomain: input.subdomain,
       url: input.siteUrl,
       template: input.template,
-      custom_css: effectiveCustomCss,
+      // Rendered raw inside <style> by several templates.
+      custom_css: escapeCssForStyleTag(effectiveCustomCss),
       built_at: input.builtAt || new Date().toISOString(),
     },
   };
@@ -973,18 +1033,32 @@ export async function buildStaticSite(
     "utf-8"
   ).catch(() => null);
 
+  // Per-render partials (not registerPartial): concurrent builds of different
+  // templates would otherwise share one global "block" partial.
+  const partials: Record<string, HandlebarsTemplateDelegate> = {};
   if (blockPartialSource) {
-    Handlebars.registerPartial("block", blockPartialSource);
+    partials.block = Handlebars.compile(blockPartialSource);
   }
 
   // Build theme override CSS from saved colors/fonts
   let themeOverrideCss = "";
   if (input.themeColors) {
     try {
-      const c = JSON.parse(input.themeColors);
-      themeOverrideCss += `:root { --color-bg: ${c.background}; --color-text: ${c.text}; --color-accent: ${c.accent}; --color-border: ${c.border}; }\n`;
-      themeOverrideCss += `body { background-color: ${c.background}; color: ${c.text}; }\n`;
-      themeOverrideCss += `a { color: ${c.accent}; }\n`;
+      const c = JSON.parse(input.themeColors) as Record<string, unknown>;
+      const bg = safeCssColor(c.background);
+      const text = safeCssColor(c.text);
+      const accent = safeCssColor(c.accent);
+      const border = safeCssColor(c.border);
+      const vars = [
+        bg && `--color-bg: ${bg};`,
+        text && `--color-text: ${text};`,
+        accent && `--color-accent: ${accent};`,
+        border && `--color-border: ${border};`,
+      ].filter(Boolean);
+      if (vars.length) themeOverrideCss += `:root { ${vars.join(" ")} }\n`;
+      const bodyDecl = [bg && `background-color: ${bg};`, text && `color: ${text};`].filter(Boolean);
+      if (bodyDecl.length) themeOverrideCss += `body { ${bodyDecl.join(" ")} }\n`;
+      if (accent) themeOverrideCss += `a { color: ${accent}; }\n`;
     } catch {}
   }
   let themeFontLinks = "";
@@ -1014,15 +1088,23 @@ export async function buildStaticSite(
   const attributionEnabled = input.attribution?.enabled !== false;
   const attributionUrl = input.attribution?.url || "https://tiny.garden";
   const plantSVGInline = generatePlantSVG(iconSeed).replace(/"/g, "'");
+  const sourceChannelUrl = arenaChannelUrl(siteData.channel);
   const gardenFooter = attributionEnabled
     ? `<footer style="margin-top:3rem;padding:1rem 0;border-top:1px solid #e5e5e5;text-align:center;font-size:11px;color:#999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
   <a href="${attributionUrl}" target="_blank" rel="noopener" style="color:#999;text-decoration:none;display:inline-flex;align-items:center;gap:4px">
     <span style="display:inline-block;width:16px;height:16px">${plantSVGInline}</span>
     made with tiny.garden
-  </a>
+  </a>${
+    sourceChannelUrl
+      ? `
+  <span aria-hidden="true"> · </span>
+  <a href="${Handlebars.escapeExpression(sourceChannelUrl)}" target="_blank" rel="noopener" style="color:#999;text-decoration:none">source on Are.na</a>`
+      : ""
+  }
 </footer>`
     : "";
 
+  const seo = input.appUrl ? siteSeoContext(siteData, input.appUrl) : null;
   const finishOpts = {
     styleContent,
     faviconURI,
@@ -1030,12 +1112,14 @@ export async function buildStaticSite(
     themeFontLinks,
     themeOverrideCss,
     effectiveCustomCss,
+    seo,
+    lang: input.lang,
   };
 
   const assetMap: AssetMap = input.assetMap || new Map();
 
   const template = Handlebars.compile(templateSource);
-  let html = template({ ...siteData, styles: styleContent });
+  let html = template({ ...siteData, styles: styleContent }, { partials });
   html = applyStaticPageFinishes(html, finishOpts);
   if (assetMap.size > 0) {
     html = rewriteAssetUrls(html, assetMap);
@@ -1053,5 +1137,16 @@ export async function buildStaticSite(
   });
   files.set("index.html", html);
 
+  const blockPages = BLOCK_PAGE_TEMPLATES.has(input.template);
+  files.set("feed.xml", buildSiteFeed(siteData, { blockPages }));
+  if (seo) files.set("llms.txt", buildSiteLlmsTxt(seo, { blockPages }));
+
   return { files, siteData };
+}
+
+/** Content-Type for a file emitted by buildStaticSite. */
+export function contentTypeForSiteFile(filename: string): string {
+  if (filename.endsWith(".xml")) return "application/rss+xml";
+  if (filename.endsWith(".txt")) return "text/plain";
+  return "text/html";
 }

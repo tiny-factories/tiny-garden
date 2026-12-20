@@ -1,43 +1,45 @@
-<article class="lib-item lib-item--{{type}}">
   {{#if (eq type "image")}}
-    <figure class="lib-figure">
-      <img src="{{image.display}}" alt="{{title}}" loading="lazy">
-      <figcaption>{{#if title}}{{title}}{{else}}Image{{/if}}</figcaption>
+    <figure class="tg-figure">
+      <img src="{{image.display}}"{{imgDims}} alt="{{alt}}" loading="lazy">
     </figure>
+    {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
+    {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}
   {{/if}}
 
   {{#if (eq type "text")}}
-    <h2>{{#if title}}{{title}}{{else}}Note{{/if}}</h2>
-    <div class="lib-prose">{{{content}}}</div>
+    {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
+    <div class="tg-prose">{{{content}}}</div>
   {{/if}}
 
   {{#if (eq type "link")}}
-    <h2>{{#if title}}{{title}}{{else}}{{link.title}}{{/if}}</h2>
-    <p><a href="{{link.url}}" target="_blank" rel="noopener">{{link.title}}</a></p>
-    {{#if link.description}}<p>{{link.description}}</p>{{/if}}
+    <a class="tg-card" href="{{link.url}}" target="_blank" rel="noopener">
+      {{#if link.thumbnail}}<img class="tg-card-thumb" src="{{link.thumbnail}}" alt="" loading="lazy">{{/if}}
+      <span class="tg-card-body">
+        <span class="tg-card-title">{{#if link.title}}{{link.title}}{{else}}{{link.url}}{{/if}}</span>
+        {{#if link.description}}<span class="tg-card-description">{{link.description}}</span>{{/if}}
+        {{#if link.provider}}<span class="tg-label">{{link.provider}}</span>{{/if}}
+      </span>
+    </a>
   {{/if}}
 
   {{#if (eq type "media")}}
-    <h2>{{#if title}}{{title}}{{else}}Media{{/if}}</h2>
-    <div class="lib-media">{{{embed.html}}}</div>
+    {{#if title}}<h2 class="tg-title">{{title}}</h2>{{/if}}
+    <div class="tg-embed">{{{embed.html}}}</div>
+    {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}
   {{/if}}
 
   {{#if (eq type "attachment")}}
-    <h2>{{#if title}}{{title}}{{else}}{{attachment.display_name}}{{/if}}</h2>
-    {{#if attachment.preview_image_url}}
-      <img src="{{attachment.preview_image_url}}" alt="{{attachment.alt_text}}" loading="lazy">
-    {{else}}
-      {{#if attachment.is_video}}
-        <video controls preload="metadata">
-          <source src="{{attachment.url}}" type="{{attachment.content_type}}">
-        </video>
-      {{/if}}
-      {{#if attachment.is_pdf}}
-        <iframe src="{{attachment.url}}" title="{{attachment.alt_text}}" loading="lazy"></iframe>
-      {{/if}}
+    {{#if attachment.preview_url}}
+      <figure class="tg-figure">
+        <img src="{{attachment.preview_url}}" alt="{{attachment.alt_text}}" loading="lazy">
+      </figure>
     {{/if}}
-    <p><a href="{{attachment.url}}" download>{{attachment.display_name}}</a> <small>({{attachment.type_label}})</small></p>
+    {{#if (eq attachment.kind "video")}}
+      <div class="tg-embed"><video controls preload="metadata" src="{{attachment.url}}"></video></div>
+    {{/if}}
+    <a class="tg-button" href="{{attachment.url}}" download>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1v10M4 8l4 4 4-4M2 14h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>{{attachment.display_name}}</span>
+    </a>
+    {{#if description}}<p class="tg-lead">{{description}}</p>{{/if}}
   {{/if}}
-
-  <small class="lib-meta">{{formatDateTime24 created_at}} · {{type}}</small>
-</article>

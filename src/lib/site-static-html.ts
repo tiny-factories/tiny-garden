@@ -1,5 +1,8 @@
-/** Filenames emitted for Directory template static builds (sibling to index.html). */
-const ALLOWED_SITE_HTML = /^(index\.html|block-\d+\.html)$/;
+/**
+ * Files a site host may request: pages emitted by the build (index + Directory/Feature Requests
+ * block pages), the build's RSS feed and llms.txt, and robots/sitemap generated at serve time.
+ */
+const ALLOWED_SITE_HTML = /^(index\.html|block-\d+\.html|feed\.xml|llms\.txt|robots\.txt|sitemap\.xml)$/;
 
 /**
  * Resolve HTML filename from the visitor path on the wildcard host (e.g. `/`, `/block-7.html`).
@@ -11,19 +14,6 @@ export function filenameFromVisitorPath(visitorPath: string): string | null {
   if (p === "/" || p === "") return "index.html";
   const name = p.replace(/^\//, "").split("/")[0] || "";
   if (!name) return "index.html";
-  if (!ALLOWED_SITE_HTML.test(name)) return null;
-  return name;
-}
-
-/**
- * Resolve a safe HTML filename from a serve API path (e.g. /api/serve/foo/block-7.html).
- * Returns null if the path is not an allowed static file.
- */
-export function filenameFromServePath(pathname: string, servePrefix: string): string | null {
-  if (!pathname.startsWith(servePrefix)) return null;
-  const rel = pathname.slice(servePrefix.length);
-  if (!rel || rel === "/") return "index.html";
-  const name = rel.replace(/^\//, "").split("/")[0] || "";
   if (!ALLOWED_SITE_HTML.test(name)) return null;
   return name;
 }

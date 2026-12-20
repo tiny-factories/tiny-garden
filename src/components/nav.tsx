@@ -42,6 +42,7 @@ export function Nav() {
       <div className="flex min-w-0 justify-start">
         <Link
           href={isLoggedIn ? "/sites" : "/"}
+          aria-label={isLoggedIn ? "tiny.garden, your sites" : "tiny.garden home"}
           className="inline-flex items-center gap-2 text-sm font-medium text-neutral-900 dark:text-neutral-100"
         >
           <Image

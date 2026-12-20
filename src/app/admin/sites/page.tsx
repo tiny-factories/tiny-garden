@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
 import { FeaturedToggleButton } from "@/components/featured-toggle-button";
 import { PublishStatusBadge } from "@/components/publish-status-badge";
 import { SearchInput } from "@/components/search-input";
+import { ADMIN_MAIN_CLASS } from "@/lib/admin-layout";
 
 interface Site {
   id: string;
@@ -46,6 +47,164 @@ function formatDate(dateStr: string): string {
   });
 }
 
+type StatusFilter = "all" | "published" | "draft" | "error";
+
+/*
+ * The skeleton below renders the same header, toolbar and table (fixed column
+ * widths, same row padding and line heights) as the loaded page so nothing moves
+ * when data arrives. If you change a column or row here, change both.
+ */
+const SKELETON_ROWS = 8;
+
+const BONE = "animate-pulse rounded bg-neutral-100 dark:bg-neutral-800";
+const BONE_SOFT = "animate-pulse rounded bg-neutral-50 dark:bg-neutral-900";
+
+const TABLE_WRAP_CLASS =
+  "overflow-x-auto rounded border border-neutral-100 dark:border-neutral-800";
+const TABLE_CLASS = "w-full min-w-[760px] table-fixed text-sm";
+const TH_CLASS =
+  "px-3 py-2 text-left text-xs font-medium text-neutral-400 dark:text-neutral-500";
+const ROW_CLASS =
+  "border-b border-neutral-50 last:border-0 dark:border-neutral-800/80";
+const TD_CLASS = "px-3 py-2.5 align-middle";
+
+const COLUMNS: { label: string; width?: string; align?: "right" }[] = [
+  { label: "Site" },
+  { label: "Owner", width: "w-28" },
+  { label: "Template", width: "w-24" },
+  { label: "Status", width: "w-24" },
+  { label: "Created", width: "w-28" },
+  { label: "Last built", width: "w-24" },
+  { label: "Rebuild", width: "w-20", align: "right" },
+  { label: "Featured", width: "w-24", align: "right" },
+];
+
+function TableHead() {
+  return (
+    <>
+      <colgroup>
+        {COLUMNS.map((c) => (
+          <col key={c.label} className={c.width} />
+        ))}
+      </colgroup>
+      <thead>
+        <tr className="border-b border-neutral-100 bg-neutral-50 dark:border-neutral-800 dark:bg-neutral-900">
+          {COLUMNS.map((c) => (
+            <th
+              key={c.label}
+              className={`${TH_CLASS} ${c.align === "right" ? "text-right" : ""}`}
+            >
+              {c.label}
+            </th>
+          ))}
+        </tr>
+      </thead>
+    </>
+  );
+}
+
+function PageHeader({ summary }: { summary: ReactNode }) {
+  return (
+    <div className="mb-8">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 className="text-lg font-medium">All sites</h1>
+        <Link
+          href="/admin"
+          className="text-sm text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300"
+        >
+          Admin
+        </Link>
+      </div>
+      <div className="mt-1 flex h-4 items-center text-xs text-neutral-400 dark:text-neutral-500">
+        {summary}
+      </div>
+    </div>
+  );
+}
+
+const SELECT_CLASS =
+  "h-9 shrink-0 rounded border border-neutral-200 bg-white pl-3 text-sm text-neutral-600 outline-none transition-colors focus:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-950 dark:text-neutral-400 dark:focus:border-neutral-500";
+const TOOLBAR_CLASS =
+  "mb-6 flex w-full min-w-0 flex-col gap-3 sm:flex-row sm:items-center";
+const FEATURED_LABEL_CLASS =
+  "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400";
+
+function AdminSitesSkeleton() {
+  return (
+    <main
+      className={ADMIN_MAIN_CLASS}
+      aria-busy="true"
+      aria-label="Loading all sites"
+    >
+      <PageHeader summary={<div className={`h-3 w-64 max-w-full ${BONE_SOFT}`} />} />
+
+      <div className={TOOLBAR_CLASS} aria-hidden>
+        <SearchInput
+          disabled
+          tabIndex={-1}
+          placeholder="Search sites..."
+          className="pointer-events-none"
+        />
+        <select disabled tabIndex={-1} className={`${SELECT_CLASS} pointer-events-none`}>
+          <option>All status</option>
+        </select>
+        <label className={`${FEATURED_LABEL_CLASS} pointer-events-none`}>
+          <input type="checkbox" disabled className="rounded" />
+          Featured only
+        </label>
+      </div>
+
+      <div className={TABLE_WRAP_CLASS}>
+        <table className={TABLE_CLASS}>
+          <TableHead />
+          <tbody>
+            {Array.from({ length: SKELETON_ROWS }).map((_, r) => (
+              <tr key={r} className={ROW_CLASS}>
+                {/* Site: title (20px line) + subdomain (16px line) */}
+                <td className={TD_CLASS}>
+                  <div className="flex h-5 items-center">
+                    <div
+                      className={`h-3.5 ${BONE}`}
+                      style={{ width: `${45 + ((r * 17) % 35)}%` }}
+                    />
+                  </div>
+                  <div className="flex h-4 items-center">
+                    <div
+                      className={`h-3 ${BONE_SOFT}`}
+                      style={{ width: `${55 + ((r * 23) % 30)}%` }}
+                    />
+                  </div>
+                </td>
+                <td className={TD_CLASS}>
+                  <div className={`h-3 w-16 ${BONE}`} />
+                </td>
+                <td className={TD_CLASS}>
+                  <div className={`h-3 w-12 ${BONE}`} />
+                </td>
+                <td className={TD_CLASS}>
+                  <div className={`h-5 w-16 ${BONE_SOFT}`} />
+                </td>
+                <td className={TD_CLASS}>
+                  <div className={`h-3 w-20 ${BONE}`} />
+                </td>
+                <td className={TD_CLASS}>
+                  <div className={`h-3 w-12 ${BONE}`} />
+                </td>
+                <td className={TD_CLASS}>
+                  <div className={`ml-auto h-5 w-14 ${BONE}`} />
+                </td>
+                <td className={TD_CLASS}>
+                  <div className={`ml-auto h-5 w-16 ${BONE_SOFT}`} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </main>
+  );
+}
+
 export default function AdminSitesPage() {
   const router = useRouter();
   const [sites, setSites] = useState<Site[]>([]);
@@ -53,9 +212,7 @@ export default function AdminSitesPage() {
   const [toggling, setToggling] = useState<Record<string, boolean>>({});
   const [rebuilding, setRebuilding] = useState<Record<string, boolean>>({});
   const [rebuildError, setRebuildError] = useState<string | null>(null);
-  const [filterStatus, setFilterStatus] = useState<
-    "all" | "published" | "draft" | "error"
-  >("all");
+  const [filterStatus, setFilterStatus] = useState<StatusFilter>("all");
   const [filterFeatured, setFilterFeatured] = useState(false);
   const [search, setSearch] = useState("");
 
@@ -168,36 +325,31 @@ export default function AdminSitesPage() {
     return true;
   });
 
+  if (loading) {
+    return <AdminSitesSkeleton />;
+  }
+
   const publishedLiveCount = sites.filter(
     (s) => s.published && !s.lastBuildError
   ).length;
   const buildErrorCount = sites.filter((s) => s.lastBuildError).length;
+  const featuredCount = sites.filter((s) => s.featured).length;
 
   return (
-    <main className="max-w-4xl mx-auto px-4 py-8">
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/admin"
-              className="text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300 dark:text-neutral-500"
-            >
-              &larr; Admin
-            </Link>
-          </div>
-          <h1 className="text-lg font-medium mt-1">All Sites</h1>
-          <p className="text-xs text-neutral-400 mt-0.5 dark:text-neutral-500">
+    <main className={ADMIN_MAIN_CLASS}>
+      <PageHeader
+        summary={
+          <p>
             {sites.length} total &middot; {publishedLiveCount} published
             {buildErrorCount > 0
               ? ` · ${buildErrorCount} build error${buildErrorCount === 1 ? "" : "s"}`
               : ""}{" "}
-            &middot; {sites.filter((s) => s.featured).length} featured
+            &middot; {featuredCount} featured
           </p>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Filters */}
-      <div className="flex items-center gap-2 mb-4">
+      <div className={TOOLBAR_CLASS}>
         <SearchInput
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -206,19 +358,16 @@ export default function AdminSitesPage() {
         />
         <select
           value={filterStatus}
-          onChange={(e) =>
-            setFilterStatus(
-              e.target.value as "all" | "published" | "draft" | "error"
-            )
-          }
-          className="px-2 py-1.5 text-sm border border-neutral-200 rounded text-neutral-600 dark:border-neutral-700 dark:text-neutral-400"
+          onChange={(e) => setFilterStatus(e.target.value as StatusFilter)}
+          aria-label="Filter by status"
+          className={SELECT_CLASS}
         >
           <option value="all">All status</option>
           <option value="published">Published</option>
           <option value="draft">Draft</option>
           <option value="error">Build error</option>
         </select>
-        <label className="flex items-center gap-1.5 text-xs text-neutral-500 cursor-pointer dark:text-neutral-400">
+        <label className={FEATURED_LABEL_CLASS}>
           <input
             type="checkbox"
             checked={filterFeatured}
@@ -235,96 +384,84 @@ export default function AdminSitesPage() {
         </p>
       )}
 
-      {/* Table */}
-      {loading ? (
-        <div className="space-y-2">
-          {[1, 2, 3, 4, 5].map((i) => (
-            <div key={i} className="h-12 bg-neutral-50 rounded animate-pulse dark:bg-neutral-900" />
-          ))}
-        </div>
-      ) : (
-        <div className="border border-neutral-200 rounded overflow-hidden dark:border-neutral-700">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="bg-neutral-50 text-left text-xs text-neutral-400 dark:text-neutral-500 dark:bg-neutral-900">
-                <th className="px-3 py-2 font-medium">Site</th>
-                <th className="px-3 py-2 font-medium">Owner</th>
-                <th className="px-3 py-2 font-medium">Template</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium">Created</th>
-                <th className="px-3 py-2 font-medium">Last built</th>
-                <th className="px-3 py-2 font-medium text-right">Rebuild</th>
-                <th className="px-3 py-2 font-medium text-right">Featured</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((site) => (
-                <tr key={site.id} className="border-t border-neutral-100 hover:bg-neutral-50 dark:hover:bg-neutral-800/80 dark:border-neutral-800">
-                  <td className="px-3 py-2.5">
-                    <div>
-                      <span className="font-medium">{site.channelTitle}</span>
-                      <p className="text-xs text-neutral-400 dark:text-neutral-500">{site.subdomain}.tiny.garden</p>
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5 text-xs text-neutral-500 dark:text-neutral-400">
-                    {site.arenaUsername}
-                  </td>
-                  <td className="px-3 py-2.5 text-xs text-neutral-500 dark:text-neutral-400">
-                    {site.template}
-                  </td>
-                  <td className="px-3 py-2.5">
-                    {site.lastBuildError ? (
-                      <span
-                        className="text-[10px] px-1.5 py-0.5 rounded border border-red-200/90 bg-red-50 font-medium text-red-800 block max-w-[140px] dark:border-red-900/50 dark:bg-red-950/45 dark:text-red-300"
-                        title={site.lastBuildError}
-                      >
-                        Build error
-                      </span>
-                    ) : (
-                      <PublishStatusBadge
-                        published={site.published}
-                        size="compact"
-                        labelFormat="title"
-                      />
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-xs text-neutral-400 dark:text-neutral-500">
-                    {formatDate(site.createdAt)}
-                  </td>
-                  <td className="px-3 py-2.5 text-xs text-neutral-400 dark:text-neutral-500">
-                    {site.lastBuiltAt ? timeAgo(site.lastBuiltAt) : "Never"}
-                  </td>
-                  <td className="px-3 py-2.5 text-right">
-                    <button
-                      type="button"
-                      onClick={() => rebuildSite(site.id)}
-                      disabled={!!rebuilding[site.id]}
-                      className="text-[10px] px-2 py-0.5 rounded transition-colors disabled:opacity-50 bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:text-neutral-400 dark:bg-neutral-800"
+      <div className={TABLE_WRAP_CLASS}>
+        <table className={TABLE_CLASS}>
+          <TableHead />
+          <tbody>
+            {filtered.map((site) => (
+              <tr
+                key={site.id}
+                className={`${ROW_CLASS} hover:bg-neutral-50 dark:hover:bg-neutral-900/80`}
+              >
+                <td className={TD_CLASS}>
+                  <p className="truncate font-medium" title={site.channelTitle}>
+                    {site.channelTitle}
+                  </p>
+                  <p className="truncate text-xs text-neutral-400 dark:text-neutral-500">
+                    {site.subdomain}.tiny.garden
+                  </p>
+                </td>
+                <td className={`${TD_CLASS} truncate text-xs text-neutral-500 dark:text-neutral-400`}>
+                  {site.arenaUsername}
+                </td>
+                <td className={`${TD_CLASS} truncate text-xs text-neutral-500 dark:text-neutral-400`}>
+                  {site.template}
+                </td>
+                <td className={TD_CLASS}>
+                  {site.lastBuildError ? (
+                    <span
+                      className="inline-block text-[10px] px-1.5 py-0.5 rounded border border-red-200/90 bg-red-50 font-medium text-red-800 dark:border-red-900/50 dark:bg-red-950/45 dark:text-red-300"
+                      title={site.lastBuildError}
                     >
-                      {rebuilding[site.id] ? "…" : "Rebuild"}
-                    </button>
-                  </td>
-                  <td className="px-3 py-2.5 text-right">
-                    <FeaturedToggleButton
-                      featured={site.featured}
-                      disabled={!!toggling[site.id]}
-                      onClick={() => toggleFeatured(site.id, !site.featured)}
+                      Build error
+                    </span>
+                  ) : (
+                    <PublishStatusBadge
+                      published={site.published}
                       size="compact"
+                      labelFormat="title"
                     />
-                  </td>
-                </tr>
-              ))}
-              {filtered.length === 0 && (
-                <tr>
-                  <td colSpan={8} className="px-3 py-8 text-center text-xs text-neutral-400 dark:text-neutral-500">
-                    No sites match your filters.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+                  )}
+                </td>
+                <td className={`${TD_CLASS} text-xs text-neutral-400 dark:text-neutral-500`}>
+                  {formatDate(site.createdAt)}
+                </td>
+                <td className={`${TD_CLASS} text-xs text-neutral-400 dark:text-neutral-500`}>
+                  {site.lastBuiltAt ? timeAgo(site.lastBuiltAt) : "Never"}
+                </td>
+                <td className={`${TD_CLASS} text-right`}>
+                  <button
+                    type="button"
+                    onClick={() => rebuildSite(site.id)}
+                    disabled={!!rebuilding[site.id]}
+                    className="text-[10px] px-2 py-0.5 rounded transition-colors disabled:opacity-50 bg-neutral-100 text-neutral-600 hover:bg-neutral-200 dark:text-neutral-400 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+                  >
+                    {rebuilding[site.id] ? "…" : "Rebuild"}
+                  </button>
+                </td>
+                <td className={`${TD_CLASS} text-right`}>
+                  <FeaturedToggleButton
+                    featured={site.featured}
+                    disabled={!!toggling[site.id]}
+                    onClick={() => toggleFeatured(site.id, !site.featured)}
+                    size="compact"
+                  />
+                </td>
+              </tr>
+            ))}
+            {filtered.length === 0 && (
+              <tr>
+                <td
+                  colSpan={COLUMNS.length}
+                  className="px-3 py-8 text-center text-sm text-neutral-400 dark:text-neutral-500"
+                >
+                  {sites.length === 0 ? "No sites yet." : "No sites match your filters."}
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </main>
   );
 }

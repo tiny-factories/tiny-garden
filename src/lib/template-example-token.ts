@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/db";
 
+/** Tag for cached example-channel data; admin edits to example channels revalidate it. */
+export const TEMPLATE_EXAMPLES_CACHE_TAG = "template-examples";
+
 /**
  * Token used to fetch Are.na data for public /templates previews when a channel is set in admin.
  * Set `ARENA_EXAMPLE_TOKEN` to a PAT for the account that owns the example channels; otherwise
