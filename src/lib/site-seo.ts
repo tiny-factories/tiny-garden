@@ -1,5 +1,5 @@
 import Handlebars from "handlebars";
-import type { SiteData, TemplateBlock } from "@/lib/build";
+import type { SiteData, TemplateBlock } from "./build-core";
 
 /** Placeholder written into build artifacts (feed.xml) and replaced with the live origin at serve time. */
 export const SITE_BASE_PLACEHOLDER = "__TINY_GARDEN_SITE_BASE__";

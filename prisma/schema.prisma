@@ -20,47 +20,81 @@ model User {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  sites         Site[]
-  subscription  Subscription?
-  apiTokens     ApiToken[]
-  buildRequests BuildRequest[]
-  aiThemeRequests AiThemeRequest[]
+  sites             Site[]
+  subscription      Subscription?
+  apiTokens         ApiToken[]
+  buildRequests     BuildRequest[]
+  aiThemeRequests   AiThemeRequest[]
+  connectedAccounts ConnectedAccount[]
 
   // Stripe webhooks look users up by customer id.
   @@index([stripeCustomerId])
 }
 
-model Site {
-  id              String    @id @default(cuid())
-  subdomain       String    @unique
-  channelSlug     String
-  channelTitle    String
-  template        String    @default("blog")
-  customCss       String?
-  themeColors     String? // JSON: { background, text, accent, border }
-  themeFonts      String? // JSON: { heading, body }
-  published       Boolean   @default(false)
-  featured        Boolean   @default(false)
-  blobUrl         String?
-  customDomain    String?   @unique
-  domainVerified  Boolean   @default(false)
-  iconSeed        Int? // Seed for procedural plant icon
-  noindex         Boolean   @default(false) // Hide from search engines (robots.txt + X-Robots-Tag)
-  allowAiTraining Boolean   @default(true) // false → robots.txt blocks AI training crawlers
-  lang            String    @default("en") // <html lang> for generated pages
-  lastBuiltAt     DateTime?
-  lastBuildError  String? // Set when a build fails; cleared on success
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+/// A non-Are.na content source the user has linked (Dropbox, Google Drive, …).
+/// Are.na remains the primary login (see User.arenaToken); these are additional
+/// OAuth grants used only to source a site's blocks. See docs/integrations.md.
+model ConnectedAccount {
+  id           String    @id @default(cuid())
+  userId       String
+  provider     String // "dropbox" | "gdrive"
+  externalId   String // provider's account/user id
+  displayName  String? // email or name shown in the dashboard
+  accessToken  String // short-lived; refreshed via refreshToken before builds
+  refreshToken String?
+  expiresAt    DateTime? // when accessToken expires; null = long-lived
+  scopes       String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  userId        String
-  user          User           @relation(fields: [userId], references: [id])
-  buildRequests BuildRequest[]
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sites Site[]
+
+  @@unique([userId, provider, externalId])
+  @@index([userId, provider])
+}
+
+model Site {
+  id                 String    @id @default(cuid())
+  subdomain          String    @unique
+  // Content source. "arena" (default) uses channelSlug/channelTitle below.
+  // Other providers use containerRef/containerTitle + connectedAccount.
+  provider           String    @default("arena")
+  channelSlug        String
+  channelTitle       String
+  // Generic container pointer for non-Are.na providers (e.g. Dropbox folder path,
+  // Google Drive folder id). Null for Are.na sites, which use channelSlug.
+  containerRef       String?
+  containerTitle     String?
+  connectedAccountId String?
+  template           String    @default("blog")
+  customCss          String?
+  themeColors        String? // JSON: { background, text, accent, border }
+  themeFonts         String? // JSON: { heading, body }
+  published          Boolean   @default(false)
+  featured           Boolean   @default(false)
+  blobUrl            String?
+  customDomain       String?   @unique
+  domainVerified     Boolean   @default(false)
+  iconSeed           Int? // Seed for procedural plant icon
+  noindex            Boolean   @default(false) // Hide from search engines (robots.txt + X-Robots-Tag)
+  allowAiTraining    Boolean   @default(true) // false → robots.txt blocks AI training crawlers
+  lang               String    @default("en") // <html lang> for generated pages
+  lastBuiltAt        DateTime?
+  lastBuildError     String? // Set when a build fails; cleared on success
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  userId           String
+  user             User              @relation(fields: [userId], references: [id])
+  connectedAccount ConnectedAccount? @relation(fields: [connectedAccountId], references: [id])
+  buildRequests    BuildRequest[]
 
   // Dashboard list / account lookups filter by owner; landing + cron filter by flags.
   @@index([userId, createdAt])
   @@index([featured, published])
   @@index([published, id])
+  @@index([connectedAccountId])
 }
 
 model Subscription {

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Design Research Archive</title>
+    <link>__TINY_GARDEN_SITE_BASE__/</link>
+    <atom:link href="__TINY_GARDEN_SITE_BASE__/feed.xml" rel="self" type="application/rss+xml"/>
+    <description>A collection of references, notes, and visual material exploring the intersection of design, technology, and culture.</description>
+    <generator>tiny.garden</generator>
+    <lastBuildDate>Thu, 01 Jan 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>Charles and Ray Eames, Powers of Ten</title>
+      <link>__TINY_GARDEN_SITE_BASE__/block-9.html</link>
+      <guid isPermaLink="false">arena-block-9</guid>
+      <pubDate>Sun, 23 Jun 2024 09:00:00 GMT</pubDate>
+      <description>A short film about the relative size of things in the universe.</description>
+    </item>
+    <item>
+      <title>reading-list.pdf</title>
+      <link>__TINY_GARDEN_SITE_BASE__/block-8.html</link>
+      <guid isPermaLink="false">arena-block-8</guid>
+      <pubDate>Sat, 22 Jun 2024 15:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Archigram, Instant City</title>
+      <link>__TINY_GARDEN_SITE_BASE__/block-7.html</link>
+      <guid isPermaLink="false">arena-block-7</guid>
+      <pubDate>Fri, 21 Jun 2024 12:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Note on interfaces</title>
+      <link>__TINY_GARDEN_SITE_BASE__/block-6.html</link>
+      <guid isPermaLink="false">arena-block-6</guid>
+      <pubDate>Thu, 20 Jun 2024 10:00:00 GMT</pubDate>
+      <description>On Interfaces An interface is not a surface. It is a relationship between two systems, mediated by a shared boundary. The best interfaces disappear — they become the activity itself.</description>
+    </item>
+    <item>
+      <title>Untitled</title>
+      <link>__TINY_GARDEN_SITE_BASE__/block-5.html</link>
+      <guid isPermaLink="false">arena-block-5</guid>
+      <pubDate>Wed, 19 Jun 2024 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>The Web as a City — Robin Sloan</title>
+      <link>__TINY_GARDEN_SITE_BASE__/block-4.html</link>
+      <guid isPermaLink="false">arena-block-4</guid>
+      <pubDate>Tue, 18 Jun 2024 14:00:00 GMT</pubDate>
+      <description>An essay on the web as urban space, with neighborhoods, parks, and infrastructure.</description>
+    </item>
+    <item>
+      <title>Diagram, Cedric Price — Fun Palace</title>
+      <link>__TINY_GARDEN_SITE_BASE__/block-3.html</link>
+      <guid isPermaLink="false">arena-block-3</guid>
+      <pubDate>Mon, 17 Jun 2024 11:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>The most interesting design work happens at the boundaries between…</title>
+      <link>__TINY_GARDEN_SITE_BASE__/block-2.html</link>
+      <guid isPermaLink="false">arena-block-2</guid>
+      <pubDate>Sun, 16 Jun 2024 09:00:00 GMT</pubDate>
+      <description>The most interesting design work happens at the boundaries between disciplines. When we stop treating design as a service profession and start treating it as a way of thinking, new possibilities emerge. See also: Christopher Alexander , A Pattern Language</description>
+    </item>
+    <item>
+      <title>Superstudio, The Continuous Monument</title>
+      <link>__TINY_GARDEN_SITE_BASE__/block-1.html</link>
+      <guid isPermaLink="false">arena-block-1</guid>
+      <pubDate>Sat, 15 Jun 2024 10:01:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

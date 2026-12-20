@@ -19,6 +19,7 @@ cli/node_modules
 # production
 /build
 cli/dist
+cli/templates
 
 # misc
 .DS_Store

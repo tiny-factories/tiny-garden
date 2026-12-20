@@ -6,7 +6,7 @@
  * identically whether they're fed real or mock data.
  */
 
-import type { SiteData } from "./build";
+import type { SiteData } from "./build-core";
 
 export const MOCK_SITE_DATA: SiteData = {
   channel: {

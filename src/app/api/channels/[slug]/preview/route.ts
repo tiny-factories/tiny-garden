@@ -7,7 +7,7 @@ import { channelBlocksForTemplate } from "@/lib/build";
 const PREVIEW_COUNT = 6;
 
 export interface ChannelPreviewBlock {
-  id: number;
+  id: number | string;
   type: "image" | "text" | "link" | "media" | "attachment";
   title: string;
   /** Square-ish thumbnail URL, when the block has an image. */

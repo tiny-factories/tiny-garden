@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Design Research Archive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>/*
+ * Dashboard Theme tab: build injects --color-* and --tg-font-*; template preview may use --color-background.
+ * Fallbacks match the original look when no theme is saved.
+ */
+:root {
+  --bg-body: var(--color-bg, var(--color-background, #080808));
+  --surface-primary: color-mix(
+    in srgb,
+    var(--color-text, #f0f0f0) 9%,
+    var(--color-bg, var(--color-background, #080808))
+  );
+  --accent-amber: var(--color-accent, #ffb443);
+  --text-primary: var(--color-text, #f0f0f0);
+  --text-muted: color-mix(in srgb, var(--color-text, #f0f0f0) 42%, transparent);
+
+  --font-sans: var(
+    --tg-font-body,
+    "Inter",
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif
+  );
+  --font-mono: var(
+    --tg-font-heading,
+    "JetBrains Mono",
+    "Space Mono",
+    monospace
+  );
+
+  /* Overridable from site styles.css — see Theme → styles.css placeholder */
+  --photo-page-padding: 40px;
+  --photo-grid-gap: 14px;
+  --photo-grid-row-height: 220px;
+  --photo-grid-max-width: 1360px;
+  /* Kept for rare overrides; tiles use sharp corners via border-radius: 0 below. */
+  --photo-tile-radius: 0;
+  --photo-header-margin-bottom: 60px;
+  --photo-footer-margin-top: 80px;
+  --photo-block-prose-padding: 28px 32px;
+  --photo-logo-color: var(--accent-amber);
+  --photo-stamp-color: var(--accent-amber);
+  --photo-prose-title-color: var(--accent-amber);
+  --photo-link-title-color: var(--accent-amber);
+  --photo-image-filter: grayscale(0.2) contrast(1.1);
+  --photo-image-filter-hover: grayscale(0) contrast(1);
+  --photo-grid-lines-opacity: 1;
+
+  /**
+   * Softer legibility for header/footer/lightbox copy (not the on-image stamp/film labels).
+   * 0 = off. Try 0.65–1 if chrome text is hard to read on your theme background.
+   */
+  --photo-label-glow: 0;
+
+  /**
+   * On-image labels (LOC/CAPTION/SEQ, film-edge): blend with the photo so contrast follows pixels.
+   * `difference` inverts strongly; `exclusion` is softer. `normal` disables (then set colors yourself).
+   */
+  --photo-on-image-blend-mode: difference;
+
+  --spacing-gutter: var(--photo-grid-gap);
+  --transition-smooth: 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+}
+
+.photo-body {
+  background-color: var(--bg-body);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  padding: var(--photo-page-padding);
+}
+
+.photo-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-bottom: var(--photo-header-margin-bottom);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 11px;
+  font-weight: 600;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.logo {
+  font-family: var(--font-mono);
+  color: var(--photo-logo-color);
+  text-shadow: 0 1px calc(10px * var(--photo-label-glow, 0))
+    rgba(0, 0, 0, calc(0.35 + 0.45 * var(--photo-label-glow, 0)));
+}
+
+.photo-top__center,
+.photo-top__right {
+  color: var(--text-muted);
+  text-shadow: 0 1px calc(8px * var(--photo-label-glow, 0))
+    rgba(0, 0, 0, calc(0.3 + 0.4 * var(--photo-label-glow, 0)));
+}
+
+.grid-container {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  /* Row height follows content; image tiles use aspect-ratio so cells match photo shape. */
+  grid-auto-rows: auto;
+  gap: var(--spacing-gutter);
+  max-width: var(--photo-grid-max-width);
+  margin: 0 auto;
+}
+
+.cell {
+  position: relative;
+  background-color: var(--surface-primary);
+  overflow: hidden;
+  cursor: crosshair;
+}
+
+/* Image tiles: blend with page; square corners (no theme rounding on photos). */
+.photo-lightbox-item,
+.cell--link:has(.cell-link-hit) {
+  background-color: var(--bg-body);
+  border-radius: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Known pixel dimensions: tile height follows width × intrinsic aspect (no empty wrong-sized box). */
+.photo-lightbox-item--intrinsic {
+  min-height: 0;
+  width: 100%;
+  align-self: start;
+}
+
+/* No dimensions from API: keep a stable minimum tile (old fixed-row behavior). */
+.photo-lightbox-item:not(.photo-lightbox-item--intrinsic) {
+  min-height: var(--photo-grid-row-height);
+}
+
+.cell--prose,
+.cell--embed,
+.cell--attachment,
+.cell--link {
+  cursor: default;
+}
+
+.cell.tall {
+  grid-column: span 3;
+}
+
+.cell.tall:not(.photo-lightbox-item--intrinsic) {
+  grid-row: span 2;
+}
+
+.cell.wide {
+  grid-column: span 6;
+}
+
+.cell.square {
+  grid-column: span 3;
+}
+
+.cell.hero {
+  grid-column: 1 / -1;
+}
+
+.cell.hero:not(.photo-lightbox-item--intrinsic) {
+  grid-row: span 2;
+}
+
+.cell--full {
+  grid-column: 1 / -1;
+  grid-row: auto;
+  min-height: auto;
+  padding: var(--photo-block-prose-padding);
+  cursor: default;
+  border-radius: 0;
+}
+
+.cell--link {
+  padding: 0;
+}
+
+.cell-link-hit {
+  display: block;
+  position: relative;
+  width: 100%;
+  min-height: var(--photo-grid-row-height);
+  text-decoration: none;
+  color: inherit;
+}
+
+.cell--link-fallback {
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+  height: 100%;
+}
+
+.image-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  /* Fills the tile; tile aspect matches image when dimensions are known (no skew). */
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-position: center;
+  filter: var(--photo-image-filter);
+  transition: filter 0.8s var(--transition-smooth);
+  display: block;
+}
+
+.cell:hover .image-bg {
+  filter: var(--photo-image-filter-hover);
+}
+
+.metadata-stamp {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  z-index: 10;
+  opacity: 0;
+  transform: translateY(-5px);
+  transition:
+    opacity 0.4s ease,
+    transform 0.4s ease;
+  pointer-events: none;
+  max-width: calc(100% - 32px);
+  padding: 0;
+  background: none;
+}
+
+.cell:hover .metadata-stamp {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.stamp-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1.5;
+  color: #fff;
+  text-transform: uppercase;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  mix-blend-mode: var(--photo-on-image-blend-mode, difference);
+  text-shadow: none;
+}
+
+.film-edge {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: #fff;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  background: none;
+  mix-blend-mode: var(--photo-on-image-blend-mode, difference);
+  text-shadow: none;
+}
+
+.grid-lines {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: var(--photo-grid-lines-opacity);
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size: 40px 40px;
+  z-index: 100;
+}
+
+.photo-footer {
+  margin-top: var(--photo-footer-margin-top);
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-muted);
+  text-shadow: 0 1px calc(8px * var(--photo-label-glow, 0))
+    rgba(0, 0, 0, calc(0.25 + 0.4 * var(--photo-label-glow, 0)));
+  border-top: 1px solid
+    color-mix(
+      in srgb,
+      var(--color-border, rgba(255, 255, 255, 0.12)) 65%,
+      transparent
+    );
+  padding-top: 20px;
+}
+
+.photo-prose-title {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--photo-prose-title-color);
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+
+.photo-prose {
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.photo-prose a {
+  color: var(--photo-link-title-color);
+}
+
+.photo-link-title {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--photo-link-title-color);
+  text-decoration: none;
+}
+
+.photo-link-title:hover {
+  text-decoration: underline;
+}
+
+.photo-link-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.photo-media {
+  width: 100%;
+}
+
+.photo-media iframe,
+.photo-media video {
+  width: 100%;
+  max-width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+
+.photo-media-title {
+  margin-top: 16px;
+  font-size: 12px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.photo-attachment-preview {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin-bottom: 12px;
+}
+
+.photo-attachment-video {
+  width: 100%;
+  max-height: 70vh;
+}
+
+.photo-attachment-pdf {
+  width: 100%;
+  min-height: 480px;
+  border: 0;
+  background: #0a0a0a;
+}
+
+.photo-attachment-link {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--photo-link-title-color);
+}
+
+/* Full-screen image viewer (grid cells open via click; ← → Esc) */
+body.photo-lightbox-open {
+  overflow: hidden;
+}
+
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+}
+
+.photo-lightbox__backdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: rgba(0, 0, 0, 0.94);
+  cursor: zoom-out;
+  z-index: 0;
+  pointer-events: auto;
+}
+
+.photo-lightbox__frame {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(52px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(100px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  z-index: 1;
+  pointer-events: none;
+}
+
+.photo-lightbox__img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  pointer-events: auto;
+  filter: var(--photo-image-filter);
+}
+
+/* Top hint + bottom stamp: hidden until hover (fine pointer); always visible on touch / reduced hover. */
+.photo-lightbox__chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  transition: opacity 0.35s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .photo-lightbox:not(:hover):not(:focus-within) .photo-lightbox__chrome {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+.photo-lightbox__close {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 1;
+  max-width: min(100vw - 32px, 320px);
+  margin: 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  text-align: right;
+  cursor: pointer;
+  pointer-events: auto;
+  outline: none;
+  box-shadow: none;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.photo-lightbox__close-hint {
+  color: var(--accent-amber);
+  text-shadow: 0 1px calc(12px * var(--photo-label-glow, 0))
+    rgba(0, 0, 0, calc(0.5 + 0.4 * var(--photo-label-glow, 0)));
+}
+
+.photo-lightbox__close:hover .photo-lightbox__close-hint,
+.photo-lightbox__close:focus-visible .photo-lightbox__close-hint {
+  color: color-mix(in srgb, var(--accent-amber) 85%, var(--text-primary));
+}
+
+.photo-lightbox__close:hover,
+.photo-lightbox__close:focus-visible {
+  outline: none;
+  box-shadow: none;
+  background-color: color-mix(
+    in srgb,
+    var(--color-text, #f0f0f0) 6%,
+    transparent
+  );
+}
+
+.photo-lightbox__hud {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  right: max(16px, env(safe-area-inset-right));
+  left: max(16px, env(safe-area-inset-left));
+  z-index: 1;
+  max-width: min(420px, 100%);
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  text-align: right;
+  pointer-events: auto;
+}
+
+.photo-lightbox__hud-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.photo-lightbox__hud-index {
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 10px;
+  color: var(--text-muted);
+  text-shadow: 0 1px calc(10px * var(--photo-label-glow, 0))
+    rgba(0, 0, 0, calc(0.45 + 0.4 * var(--photo-label-glow, 0)));
+}
+
+.photo-lightbox__hud-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 100%;
+}
+
+.photo-lightbox__hud-line {
+  display: block;
+  max-width: 100%;
+  font-size: 9px;
+  line-height: 1.5;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  text-shadow: 0 1px calc(10px * var(--photo-label-glow, 0))
+    rgba(0, 0, 0, calc(0.4 + 0.45 * var(--photo-label-glow, 0)));
+}
+
+.photo-lightbox__hud-line--caption {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: min(38vh, 320px);
+  overflow-y: auto;
+  padding-left: 8px;
+  color: var(--text-muted);
+  scrollbar-width: thin;
+}
+
+.photo-lightbox__hud-k {
+  display: inline;
+  margin-right: 0.35em;
+  color: var(--accent-amber);
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.photo-lightbox-item:focus,
+.photo-lightbox-item:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+@media (max-width: 1024px) {
+  .cell.tall,
+  .cell.wide,
+  .cell.square,
+  .cell.hero {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+
+  /* Fallback tiles only: intrinsic tiles get height from aspect-ratio. */
+  .photo-lightbox-item:not(.photo-lightbox-item--intrinsic) {
+    min-height: 240px;
+  }
+
+  .cell.tall:not(.photo-lightbox-item--intrinsic),
+  .cell.hero:not(.photo-lightbox-item--intrinsic) {
+    min-height: min(52vh, 420px);
+  }
+}
+
+@media (max-width: 640px) {
+  .photo-body {
+    padding: 20px 16px;
+  }
+
+  .photo-top {
+    flex-direction: column;
+    align-items: flex-start;
+    margin-bottom: 40px;
+  }
+}
+</style>
+  <style></style>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%221.5%205%2012%2012%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20x%3D%227%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(180%2C73%25%2C77%25)%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(180%2C73%25%2C42%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(180%2C73%25%2C57%25)%22%2F%3E%3Crect%20x%3D%228%22%20y%3D%227%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(180%2C73%25%2C42%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%228%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%229%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2210%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2211%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2212%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%226%22%20y%3D%2213%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C55%25%2C40%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2213%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2214%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3Crect%20x%3D%227%22%20y%3D%2215%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22hsl(143%2C60%25%2C32%25)%22%2F%3E%3C%2Fsvg%3E">
+<style>:where(img[width][height]){height:auto}</style>
+<style>:root { --color-bg: #fffdf5; --color-text: #222222; --color-accent: #2f6f4f; --color-border: #e0ddd0; }
+body { background-color: #fffdf5; color: #222222; }
+a { color: #2f6f4f; }
+</style>
+</head>
+<body class="photo-body">
+  <div class="grid-lines" aria-hidden="true"></div>
+
+  <h1 style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">Design Research Archive</h1>
+  <header class="photo-top">
+    <div class="logo">Design Research Archive // 2026</div>
+    <div class="photo-top__center">A collection of references, notes, and visual material exploring the intersection of design, technology, and culture.</div>
+    <div class="photo-top__right">Anna K.</div>
+  </header>
+
+  <main class="grid-container">
+        <div
+          class="cell hero photo-lightbox-item photo-lightbox-item--intrinsic"
+          role="button"
+          tabindex="0"
+          data-photo-src="https://picsum.photos/seed/arena1/1200/450"
+          data-photo-seq="001/A"
+          data-photo-title="Superstudio, The Continuous Monument"
+          
+          aria-label="Open full screen: Superstudio, The Continuous Monument"
+          style="aspect-ratio: 2400 / 900;"
+        >
+          <div class="image-bg" style="background-image: url('https://picsum.photos/seed/arena1/1200/450');" role="img" aria-label="Superstudio, The Continuous Monument"></div>
+          <div class="metadata-stamp">
+            <span class="stamp-label">LOC: Superstudio, The Continuous Monument</span>
+            <span class="stamp-label">CAPTION: —</span>
+            <span class="stamp-label">SEQ: 001/A</span>
+          </div>
+            <div class="film-edge">35MM</div>
+        </div>
+      
+      
+      
+      
+      
+        <div class="cell cell--full cell--prose">
+          
+          <div class="photo-prose"><p>The most interesting design work happens at the boundaries between disciplines. When we stop treating design as a service profession and start treating it as a way of thinking, new possibilities emerge.</p><p>See also: <a href='#'>Christopher Alexander</a>, <em>A Pattern Language</em></p></div>
+        </div>
+      
+      
+      
+        <div
+          class="cell wide photo-lightbox-item photo-lightbox-item--intrinsic"
+          role="button"
+          tabindex="0"
+          data-photo-src="https://picsum.photos/seed/arena2/800/600"
+          data-photo-seq="002/A"
+          data-photo-title="Diagram, Cedric Price — Fun Palace"
+          
+          aria-label="Open full screen: Diagram, Cedric Price — Fun Palace"
+          style="aspect-ratio: 1200 / 900;"
+        >
+          <div class="image-bg" style="background-image: url('https://picsum.photos/seed/arena2/800/600');" role="img" aria-label="Diagram, Cedric Price — Fun Palace"></div>
+          <div class="metadata-stamp">
+            <span class="stamp-label">LOC: Diagram, Cedric Price — Fun Palace</span>
+            <span class="stamp-label">CAPTION: —</span>
+            <span class="stamp-label">SEQ: 002/A</span>
+          </div>
+            <div class="film-edge">35MM</div>
+        </div>
+      
+      
+      
+      
+      
+      
+        <div class="cell wide cell--link">
+            <a class="cell-link-hit" href="https://example.com/web-as-city" target="_blank" rel="noopener noreferrer">
+              <span class="image-bg" style="background-image: url('https://picsum.photos/seed/arena3/400/300');"></span>
+            </a>
+            <div class="metadata-stamp">
+              <span class="stamp-label">LINK: The Web as a City — Robin Sloan</span>
+              <span class="stamp-label">An essay on the web as urban space, with neighborhoods, parks, and infrastructure.</span>
+              <span class="stamp-label">https://example.com/web-as-city</span>
+            </div>
+        </div>
+      
+      
+        <div
+          class="cell tall photo-lightbox-item photo-lightbox-item--intrinsic"
+          role="button"
+          tabindex="0"
+          data-photo-src="https://picsum.photos/seed/arena4/600/800"
+          data-photo-seq="003/A"
+          
+          
+          aria-label="Open full screen"
+          style="aspect-ratio: 1200 / 1600;"
+        >
+          <div class="image-bg" style="background-image: url('https://picsum.photos/seed/arena4/600/800');" role="img" aria-label=""></div>
+          <div class="metadata-stamp">
+            <span class="stamp-label">LOC: —</span>
+            <span class="stamp-label">CAPTION: —</span>
+            <span class="stamp-label">SEQ: 003/A</span>
+          </div>
+            <div class="film-edge">35MM</div>
+        </div>
+      
+      
+      
+      
+      
+        <div class="cell cell--full cell--prose">
+          <h2 class="photo-prose-title">Note on interfaces</h2>
+          <div class="photo-prose"><h2>On Interfaces</h2><p>An interface is not a surface. It is a <em>relationship</em> between two systems, mediated by a shared boundary. The best interfaces disappear — they become the activity itself.</p></div>
+        </div>
+      
+      
+      
+        <div
+          class="cell square photo-lightbox-item photo-lightbox-item--intrinsic"
+          role="button"
+          tabindex="0"
+          data-photo-src="https://picsum.photos/seed/arena5/600/600"
+          data-photo-seq="004/A"
+          data-photo-title="Archigram, Instant City"
+          
+          aria-label="Open full screen: Archigram, Instant City"
+          style="aspect-ratio: 800 / 800;"
+        >
+          <div class="image-bg" style="background-image: url('https://picsum.photos/seed/arena5/600/600');" role="img" aria-label="Archigram, Instant City"></div>
+          <div class="metadata-stamp">
+            <span class="stamp-label">LOC: Archigram, Instant City</span>
+            <span class="stamp-label">CAPTION: —</span>
+            <span class="stamp-label">SEQ: 004/A</span>
+          </div>
+            <div class="film-edge">35MM</div>
+        </div>
+      
+      
+      
+      
+      
+      
+      
+      
+        <div class="cell cell--full cell--attachment">
+            <iframe class="photo-attachment-pdf" src="#" title="reading-list.pdf" loading="lazy"></iframe>
+          <a class="photo-attachment-link" href="#" download>reading-list.pdf</a>
+        </div>
+      
+      
+      
+        <div class="cell cell--full cell--embed">
+          <div class="photo-media"><iframe src="https://www.youtube.com/embed/0fKBhvDjuy0" width="640" height="360" frameborder="0" allowfullscreen></iframe></div>
+          <h3 class="photo-media-title">Charles and Ray Eames, Powers of Ten</h3>
+        </div>
+      
+  </main>
+
+  <footer class="photo-footer">
+    <div>Design Research Archive</div>
+    <div>ALL RIGHTS RESERVED © Anna K.</div>
+    <div>SCROLL TO NAVIGATE</div>
+  </footer>
+
+  <div
+    id="photo-lightbox"
+    class="photo-lightbox"
+    hidden
+    role="dialog"
+    aria-modal="true"
+    aria-label="Full screen image"
+  >
+    <div class="photo-lightbox__backdrop" aria-hidden="true"></div>
+    <div class="photo-lightbox__frame">
+      <img id="photo-lightbox-img" class="photo-lightbox__img" src="" alt="" decoding="async" />
+    </div>
+    <div class="photo-lightbox__chrome">
+      <button type="button" class="photo-lightbox__close" aria-label="Close">
+        <span class="photo-lightbox__close-hint" aria-hidden="true">← → navigate · Esc to close</span>
+      </button>
+      <div class="photo-lightbox__hud" id="photo-lightbox-hud" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var items = Array.prototype.slice.call(
+        document.querySelectorAll(".photo-lightbox-item")
+      );
+      if (!items.length) return;
+
+      var overlay = document.getElementById("photo-lightbox");
+      var imgEl = document.getElementById("photo-lightbox-img");
+      var hudEl = document.getElementById("photo-lightbox-hud");
+      var backdrop = overlay && overlay.querySelector(".photo-lightbox__backdrop");
+      var closeBtn = overlay && overlay.querySelector(".photo-lightbox__close");
+      if (!overlay || !imgEl || !hudEl) return;
+
+      var index = 0;
+      var lastFocus = null;
+
+      function showHud() {
+        var total = items.length;
+        var cur = index + 1;
+        var item = items[index];
+        var title = (item.getAttribute("data-photo-title") || "").trim();
+        var caption = (item.getAttribute("data-photo-caption") || "").trim();
+        var seq = (item.getAttribute("data-photo-seq") || "").trim();
+        var loc = title || "—";
+        var cap = caption || "—";
+        var seqLabel = seq || "—";
+        var lines = '<div class="photo-lightbox__hud-inner">';
+        lines +=
+          '<span class="photo-lightbox__hud-index">' +
+          cur +
+          " / " +
+          total +
+          "</span>";
+        lines += '<div class="photo-lightbox__hud-stamp">';
+        lines +=
+          '<span class="photo-lightbox__hud-line"><span class="photo-lightbox__hud-k">LOC</span> ' +
+          escapeHtml(loc) +
+          "</span>";
+        lines +=
+          '<span class="photo-lightbox__hud-line photo-lightbox__hud-line--caption"><span class="photo-lightbox__hud-k">CAPTION</span> ' +
+          escapeHtml(cap) +
+          "</span>";
+        lines +=
+          '<span class="photo-lightbox__hud-line"><span class="photo-lightbox__hud-k">SEQ</span> ' +
+          escapeHtml(seqLabel) +
+          "</span>";
+        lines += "</div></div>";
+        hudEl.innerHTML = lines;
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function applyIndex() {
+        var item = items[index];
+        var src = item.getAttribute("data-photo-src");
+        if (!src) return;
+        imgEl.src = src;
+        var t = (item.getAttribute("data-photo-title") || "").trim();
+        imgEl.alt = t || "Image " + (index + 1) + " of " + items.length;
+        showHud();
+      }
+
+      function openAt(i) {
+        var wasHidden = overlay.hasAttribute("hidden");
+        if (wasHidden) {
+          lastFocus = document.activeElement;
+        }
+        index = ((i % items.length) + items.length) % items.length;
+        applyIndex();
+        if (wasHidden) {
+          overlay.removeAttribute("hidden");
+          overlay.setAttribute("aria-hidden", "false");
+          document.body.classList.add("photo-lightbox-open");
+          if (closeBtn) {
+            try {
+              closeBtn.focus({ preventScroll: true });
+            } catch (e) {}
+          }
+        }
+      }
+
+      function step(delta) {
+        index = (index + delta + items.length) % items.length;
+        applyIndex();
+      }
+
+      function close() {
+        overlay.setAttribute("hidden", "");
+        overlay.setAttribute("aria-hidden", "true");
+        document.body.classList.remove("photo-lightbox-open");
+        imgEl.removeAttribute("src");
+        if (lastFocus && typeof lastFocus.focus === "function") {
+          try {
+            lastFocus.focus({ preventScroll: true });
+          } catch (e) {}
+        }
+        lastFocus = null;
+      }
+
+      function step(delta) {
+        openAt(index + delta);
+      }
+
+      items.forEach(function (el, i) {
+        el.addEventListener("click", function (e) {
+          e.preventDefault();
+          openAt(i);
+        });
+        el.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            openAt(i);
+          }
+        });
+      });
+
+      if (backdrop) {
+        backdrop.addEventListener("click", close);
+      }
+      if (closeBtn) {
+        closeBtn.addEventListener("click", close);
+      }
+
+      document.addEventListener("keydown", function (e) {
+        if (overlay.hasAttribute("hidden")) return;
+        if (e.key === "Escape") {
+          e.preventDefault();
+          close();
+          return;
+        }
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          step(-1);
+          return;
+        }
+        if (e.key === "ArrowRight") {
+          e.preventDefault();
+          step(1);
+          return;
+        }
+      });
+    })();
+  </script>
+<footer style="margin-top:3rem;padding:1rem 0;border-top:1px solid #e5e5e5;text-align:center;font-size:11px;color:#999;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif">
+  <a href="https://tiny.garden" target="_blank" rel="noopener" style="color:#999;text-decoration:none;display:inline-flex;align-items:center;gap:4px">
+    <span style="display:inline-block;width:16px;height:16px"><svg xmlns='http://www.w3.org/2000/svg' viewBox='1.5 5 12 12' shape-rendering='crispEdges'><rect x='7' y='6' width='1' height='1' fill='hsl(180,73%,77%)'/><rect x='6' y='7' width='1' height='1' fill='hsl(180,73%,42%)'/><rect x='7' y='7' width='1' height='1' fill='hsl(180,73%,57%)'/><rect x='8' y='7' width='1' height='1' fill='hsl(180,73%,42%)'/><rect x='7' y='8' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='9' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='10' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='11' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='12' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='6' y='13' width='1' height='1' fill='hsl(143,55%,40%)'/><rect x='7' y='13' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='14' width='1' height='1' fill='hsl(143,60%,32%)'/><rect x='7' y='15' width='1' height='1' fill='hsl(143,60%,32%)'/></svg></span>
+    made with tiny.garden
+  </a>
+  <span aria-hidden="true"> · </span>
+  <a href="https://www.are.na/anna-k/design-research-archive" target="_blank" rel="noopener" style="color:#999;text-decoration:none">source on Are.na</a>
+</footer>
+</body>
+</html>

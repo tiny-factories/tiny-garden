@@ -8,6 +8,7 @@ import {
   HowItWorksTemplateIllustration,
   LandingHeroAnimation,
 } from "@/components/landing-hero-animation";
+import { LandingPricing } from "@/components/landing-pricing";
 import { TemplateTicker } from "@/components/template-ticker";
 import { prisma } from "@/lib/db";
 import { getTemplateDisplayNames } from "@/lib/template-display-names";
@@ -399,6 +400,8 @@ export default async function Home() {
       </section>
 
       <LandingFeatures />
+
+      <LandingPricing />
 
       <FeaturedSitesGallery
         sites={featuredSites}
