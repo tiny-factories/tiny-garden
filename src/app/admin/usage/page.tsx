@@ -7,6 +7,7 @@ import { AdminHeader, AdminHeaderSkeleton } from "@/components/admin-header";
 import { BarChart, StatCard } from "@/components/admin-charts";
 import { SegmentedControl } from "@/components/toolbar";
 import { ADMIN_MAIN_CLASS } from "@/lib/admin-layout";
+import type { BlobUsageResult } from "@/lib/blob-usage";
 import type { UmamiOverview } from "@/lib/umami-stats";
 
 type Section<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -79,6 +80,13 @@ function bytes(n: number | null): string {
   }
   return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)} ${units[i]}`;
 }
+const timeAgo = (iso: string) => {
+  const mins = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const h = Math.round(mins / 60);
+  return `${h} hour${h === 1 ? "" : "s"} ago`;
+};
 const shortDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "?";
 
@@ -131,7 +139,7 @@ function Table({
             rows.map((r, i) => (
               <tr key={i} className="border-b border-neutral-50 last:border-0 dark:border-neutral-800/50">
                 {r.map((c, j) => (
-                  <td key={j} className={`px-3 py-2 ${j > 0 ? "text-right tabular-nums" : ""}`}>
+                  <td key={j} className={`px-3 py-2 ${j > 0 ? "whitespace-nowrap text-right tabular-nums" : ""}`}>
                     {c}
                   </td>
                 ))}
@@ -378,6 +386,146 @@ function DatabaseSection({ database }: { database: Section<Database> }) {
   );
 }
 
+/** Vercel Blob: loads on its own because a fresh scan lists every file (cached for 6 hours). */
+function StorageSection() {
+  const [state, setState] = useState<
+    { status: "loading" } | { status: "error"; error: string } | { status: "ok"; data: BlobUsageResult }
+  >({ status: "loading" });
+  const [rescanning, setRescanning] = useState(false);
+
+  const load = (method: "GET" | "POST") =>
+    fetch("/api/admin/usage/storage", { method, credentials: "same-origin" })
+      .then(async (r) => {
+        const json = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(json.error || `Request failed (${r.status})`);
+        setState({ status: "ok", data: json as BlobUsageResult });
+      })
+      .catch((e) => setState({ status: "error", error: e instanceof Error ? e.message : "Failed to load" }));
+
+  useEffect(() => {
+    load("GET");
+  }, []);
+
+  const rescan = () => {
+    setRescanning(true);
+    load("POST").finally(() => setRescanning(false));
+  };
+
+  const d = state.status === "ok" && state.data.configured ? state.data : null;
+  const leftoverBytes = d
+    ? d.leftovers.deletedSites.bytes + d.leftovers.unused.bytes + d.leftovers.other.bytes
+    : 0;
+  const leftoverFiles = d
+    ? d.leftovers.deletedSites.files + d.leftovers.unused.files + d.leftovers.other.files
+    : 0;
+
+  return (
+    <section className="mb-10" aria-busy={state.status === "loading" || rescanning}>
+      <SectionHeading
+        title="File storage (Blob)"
+        note={
+          d ? (
+            <>
+              Scanned {timeAgo(d.scannedAt)}.{" "}
+              <button
+                type="button"
+                onClick={rescan}
+                disabled={rescanning}
+                className="underline underline-offset-2 hover:text-neutral-600 disabled:no-underline disabled:opacity-60 dark:hover:text-neutral-300"
+              >
+                {rescanning ? "Scanning…" : "Scan again"}
+              </button>
+            </>
+          ) : undefined
+        }
+      />
+      {state.status === "error" ? (
+        <SectionError error={state.error} />
+      ) : state.status === "ok" && !state.data.configured ? (
+        <p className="text-xs text-neutral-400 dark:text-neutral-500">
+          Blob storage isn&apos;t set up here (no <code>BLOB_READ_WRITE_TOKEN</code>). It shows on tiny.garden.
+        </p>
+      ) : (
+        <>
+          <div className={`mb-4 grid grid-cols-2 gap-4 sm:grid-cols-4 ${d ? "" : "animate-pulse"}`}>
+            <StatCard label="Stored" value={d ? bytes(d.totalBytes) : "—"} sub={d ? `${count(d.totalFiles)} files` : undefined} />
+            <StatCard
+              label="Per site"
+              value={
+                d && d.siteCount
+                  ? bytes((d.totalBytes - d.leftovers.deletedSites.bytes - d.leftovers.other.bytes) / d.siteCount)
+                  : "—"
+              }
+              sub={d ? `avg of ${count(d.siteCount)} sites` : undefined}
+            />
+            <StatCard
+              label="Leftover files"
+              value={d ? bytes(leftoverBytes) : "—"}
+              sub={
+                d
+                  ? `${d.totalBytes ? `${Math.round((leftoverBytes / d.totalBytes) * 100)}% · ` : ""}${count(leftoverFiles)} files`
+                  : undefined
+              }
+            />
+            <StatCard
+              label="Not checked yet"
+              value={d ? count(d.unchecked.sites) : "—"}
+              sub={d ? "sites, until rebuilt" : undefined}
+            />
+          </div>
+          {d && (
+            <>
+              <ul className="mb-4 space-y-1 text-xs text-neutral-500 dark:text-neutral-400">
+                <li>
+                  <span className="tabular-nums">{bytes(d.leftovers.deletedSites.bytes)}</span> in{" "}
+                  {count(d.leftovers.deletedSites.folders)} folders for sites that no longer exist (deleted, or the
+                  subdomain or Are.na username changed).
+                </li>
+                <li>
+                  <span className="tabular-nums">{bytes(d.leftovers.unused.bytes)}</span> in{" "}
+                  {count(d.leftovers.unused.files)} pages and images that {count(d.leftovers.unused.sites)} sites no
+                  longer use after a rebuild.
+                </li>
+                {d.leftovers.other.files > 0 && (
+                  <li>
+                    <span className="tabular-nums">{bytes(d.leftovers.other.bytes)}</span> in{" "}
+                    {count(d.leftovers.other.files)} files in old-style folders no site uses any more.
+                  </li>
+                )}
+                {d.unchecked.sites > 0 && (
+                  <li className="text-neutral-400 dark:text-neutral-500">
+                    Old images can only be spotted on sites built since this check was added; {count(d.unchecked.sites)}{" "}
+                    sites ({bytes(d.unchecked.bytes)}) haven&apos;t been rebuilt yet. Their old pages are still
+                    counted.
+                  </li>
+                )}
+              </ul>
+              <Table
+                head={["Largest sites", "Files", "Unused", "Size"]}
+                rows={d.sites.map((s) => [
+                  <a
+                    key="s"
+                    href={`https://${s.subdomain}.tiny.garden`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="hover:underline"
+                  >
+                    {s.subdomain}
+                  </a>,
+                  count(s.files),
+                  s.unusedFiles ? bytes(s.unusedBytes) : s.checked ? "0" : "—",
+                  bytes(s.bytes),
+                ])}
+                empty="No files."
+              />
+            </>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 function BuildsSection({ builds, days }: { builds: Builds; days: number }) {
   const fmt = (o: Record<string, number>) =>
     Object.entries(o)
@@ -488,6 +636,7 @@ export default function AdminUsagePage() {
             </section>
           )}
           <DatabaseSection database={data.database} />
+          <StorageSection />
           {data.builds.ok ? (
             <BuildsSection builds={data.builds.data} days={data.days} />
           ) : (

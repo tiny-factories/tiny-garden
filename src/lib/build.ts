@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import { list, put } from "@vercel/blob";
+import { writeBuildManifest } from "@/lib/blob-usage";
 import { ArenaClient, type ArenaChannel } from "./arena";
 import {
   type AssetMap,
@@ -313,6 +314,8 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
       token: blobToken,
     });
     const indexBlobUrl = indexBlob.url;
+    // What this build published, so the admin storage check can spot files nothing uses.
+    await writeBuildManifest(blobSitePrefix, files.keys(), assetMap.values(), blobToken);
 
     await prisma.site.update({
       where: { id: siteId },

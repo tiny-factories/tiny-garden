@@ -115,8 +115,8 @@ export function StatCard({
   return (
     <div className="p-4 border border-neutral-100 rounded dark:border-neutral-800">
       <p className="text-xs text-neutral-400 dark:text-neutral-500">{label}</p>
-      <div className="flex items-baseline gap-2">
-        <p className="text-2xl font-medium mt-1">{value}</p>
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <p className="text-2xl font-medium mt-1 whitespace-nowrap">{value}</p>
         {sub && <span className="text-xs text-neutral-400 dark:text-neutral-500">{sub}</span>}
       </div>
       {chart && <div className="mt-3">{chart}</div>}
