@@ -25,6 +25,7 @@ import { userContentHtmlHeaders } from "@/lib/user-content-headers";
 import { IMG_DIMS_CSS, registerImageHelpers } from "@/lib/template-image-helpers";
 import { prisma } from "@/lib/db";
 import { getRequestAuth } from "@/lib/request-auth";
+import { CHANNEL_SLUG_RE, getOwnChannelPreview } from "@/lib/channel-preview";
 import {
   getArenaTokenForTemplateExamples,
   TEMPLATE_EXAMPLES_CACHE_TAG,
@@ -103,6 +104,11 @@ export type TemplatePreviewInput = {
   headingFont?: string | null;
   bodyFont?: string | null;
   siteId?: string | null;
+  /**
+   * Render the signed-in user's own channel (New site, before the site exists). Fetched with
+   * their Are.na token, so it only shows channels they can see; ignored when signed out.
+   */
+  channelSlug?: string | null;
   /** Unsaved layout CSS (e.g. AI draft) — injected after channel/site CSS */
   previewCustomCss?: string | null;
 };
@@ -118,6 +124,7 @@ async function buildPreviewResponse(
     headingFont,
     bodyFont,
     siteId,
+    channelSlug,
     previewCustomCss,
   }: TemplatePreviewInput
 ): Promise<NextResponse> {
@@ -256,6 +263,26 @@ async function buildPreviewResponse(
       }
     }
 
+    if (!filledPreviewFromSite && channelSlug && CHANNEL_SLUG_RE.test(channelSlug)) {
+      const auth = await getRequestAuth(request);
+      if (auth?.arenaToken) {
+        try {
+          const own = await getOwnChannelPreview(auth.userId, auth.arenaToken, channelSlug);
+          previewChannel = arenaChannelToSiteDataChannel(own.channel);
+          previewBlocks = channelBlocksForTemplate(own.blocks);
+          filledPreviewFromSite = true;
+          const channelCss = extractChannelStylesCss(own.blocks);
+          const effectiveCss = resolveSiteCustomCss(null, channelCss);
+          if (effectiveCss) {
+            ownerCustomCss = `<style id="tiny-garden-site-css">\n${escapeCssForStyleTag(effectiveCss)}\n</style>`;
+          }
+        } catch (err) {
+          // Channel unavailable (private, deleted, rate limited): fall back to the example.
+          console.warn(`[templates/preview] channel preview for "${channelSlug}" failed:`, err);
+        }
+      }
+    }
+
     if (!filledPreviewFromSite) {
       const exampleRow = await prisma.templateExampleChannel.findUnique({
         where: { templateSlug: template },
@@ -315,7 +342,7 @@ async function buildPreviewResponse(
         // Plain example previews are the same for everyone → CDN-cacheable. Anything
         // personalised (site data, theme params, draft CSS) stays private.
         "Cache-Control":
-          !siteId && !hasTheme && !previewCustomCss && (request.method === "GET" || request.method === "HEAD")
+          !siteId && !channelSlug && !hasTheme && !previewCustomCss && (request.method === "GET" || request.method === "HEAD")
             ? "public, max-age=300, s-maxage=900, stale-while-revalidate=86400"
             : "private, no-store",
       }),
@@ -348,6 +375,7 @@ export async function GET(request: NextRequest) {
     headingFont: request.nextUrl.searchParams.get("headingFont"),
     bodyFont: request.nextUrl.searchParams.get("bodyFont"),
     siteId: request.nextUrl.searchParams.get("siteId"),
+    channelSlug: request.nextUrl.searchParams.get("channel"),
     previewCustomCss: null,
   });
 }
@@ -382,6 +410,7 @@ export async function POST(request: NextRequest) {
     headingFont: str(o.headingFont),
     bodyFont: str(o.bodyFont),
     siteId: str(o.siteId) ?? null,
+    channelSlug: str(o.channelSlug) ?? null,
     previewCustomCss,
   });
 }
