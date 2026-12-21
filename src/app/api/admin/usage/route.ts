@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/db";
-import { getAiUsage, getBuildActivity, getDatabaseStats, getNeonUsage } from "@/lib/admin-usage";
+import { getAiUsage, getBuildActivity, getDatabaseStats } from "@/lib/admin-usage";
 import { getUmamiOverview } from "@/lib/umami-stats";
 
 const ALLOWED_DAYS = new Set([7, 30, 90]);
 
-/** Admin → Usage: traffic (Umami), AI spend, build activity, database size and Neon usage. */
+/** Admin → Usage: traffic (Umami), AI spend, build activity, and database stats. */
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -28,16 +28,15 @@ export async function GET(req: NextRequest) {
       return { ok: false as const, error: e instanceof Error ? e.message : "Failed to load" };
     }
   };
-  const [traffic, ai, builds, database, neon] = await Promise.all([
+  const [traffic, ai, builds, database] = await Promise.all([
     settle(getUmamiOverview(days)),
     settle(getAiUsage(days)),
     settle(getBuildActivity(days)),
     settle(getDatabaseStats()),
-    settle(getNeonUsage()),
   ]);
 
   return NextResponse.json(
-    { days, traffic, ai, builds, database, neon },
+    { days, traffic, ai, builds, database },
     { headers: { "Cache-Control": "private, no-store" } }
   );
 }

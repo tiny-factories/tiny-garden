@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayKeys, summarizeAiUsage, type AiUsageRow } from "./admin-usage";
+import { dayKeys, summarizeAiUsage, summarizeDbActivity, type AiUsageRow } from "./admin-usage";
 
 const now = new Date("2026-12-21T12:00:00Z");
 const row = (over: Partial<AiUsageRow>): AiUsageRow => ({
@@ -73,5 +73,43 @@ describe("summarizeAiUsage", () => {
     expect(s.cacheHitRate).toBeNull();
     expect(s.avgCostUsd).toBeNull();
     expect(s.daily).toHaveLength(7);
+  });
+});
+
+describe("summarizeDbActivity", () => {
+  it("converts bigint counters and computes the cache hit rate", () => {
+    const since = new Date("2026-12-20T08:00:00Z");
+    expect(
+      summarizeDbActivity({
+        blks_hit: BigInt(990),
+        blks_read: BigInt(10),
+        tup_inserted: BigInt(5),
+        tup_updated: BigInt(7),
+        tup_deleted: BigInt(1),
+        xact_commit: BigInt(42),
+        since,
+      })
+    ).toEqual({
+      cacheHitRate: 0.99,
+      inserted: 5,
+      updated: 7,
+      deleted: 1,
+      commits: 42,
+      since: since.toISOString(),
+    });
+  });
+
+  it("reports an unknown hit rate before anything has been read", () => {
+    const r = summarizeDbActivity({
+      blks_hit: BigInt(0),
+      blks_read: BigInt(0),
+      tup_inserted: BigInt(0),
+      tup_updated: BigInt(0),
+      tup_deleted: BigInt(0),
+      xact_commit: BigInt(0),
+      since: null,
+    });
+    expect(r.cacheHitRate).toBeNull();
+    expect(r.since).toBeNull();
   });
 });

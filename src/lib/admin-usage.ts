@@ -1,4 +1,3 @@
-import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db";
 
 /** Day buckets (UTC, YYYY-MM-DD) for the last `days` days, oldest first. */
@@ -189,9 +188,12 @@ export async function getBuildActivity(days: number) {
   };
 }
 
-/** Database size and largest tables, straight from Postgres (no Neon API key needed). */
+/**
+ * Database numbers Postgres reports about itself (Neon through Vercel has no API key, so this
+ * is all we can see): size, largest tables, connections, cache hit rate and row writes.
+ */
 export async function getDatabaseStats() {
-  const [[size], tables] = await Promise.all([
+  const [[size], tables, [activity], [maxConn], [db]] = await Promise.all([
     prisma.$queryRaw<{ bytes: bigint }[]>`SELECT pg_database_size(current_database()) AS bytes`,
     prisma.$queryRaw<{ name: string; bytes: bigint; rows: number }[]>`
       SELECT c.relname AS name,
@@ -202,6 +204,28 @@ export async function getDatabaseStats() {
       WHERE c.relkind = 'r' AND n.nspname = 'public'
       ORDER BY pg_total_relation_size(c.oid) DESC
       LIMIT 12`,
+    prisma.$queryRaw<{ total: bigint; active: bigint }[]>`
+      SELECT count(*) AS total,
+             count(*) FILTER (WHERE state = 'active') AS active
+      FROM pg_stat_activity
+      WHERE datname = current_database()`,
+    prisma.$queryRaw<{ max: number }[]>`
+      SELECT setting::int AS max FROM pg_settings WHERE name = 'max_connections'`,
+    prisma.$queryRaw<
+      {
+        blks_hit: bigint;
+        blks_read: bigint;
+        tup_inserted: bigint;
+        tup_updated: bigint;
+        tup_deleted: bigint;
+        xact_commit: bigint;
+        since: Date | null;
+      }[]
+    >`
+      SELECT blks_hit, blks_read, tup_inserted, tup_updated, tup_deleted, xact_commit,
+             COALESCE(stats_reset, pg_postmaster_start_time()) AS since
+      FROM pg_stat_database
+      WHERE datname = current_database()`,
   ]);
   return {
     sizeBytes: Number(size.bytes),
@@ -211,66 +235,35 @@ export async function getDatabaseStats() {
       bytes: Number(t.bytes),
       rows: t.rows < 0 ? null : Math.round(t.rows),
     })),
+    connections: {
+      total: Number(activity?.total ?? 0),
+      active: Number(activity?.active ?? 0),
+      max: maxConn?.max ?? null,
+    },
+    activity: db ? summarizeDbActivity(db) : null,
   };
 }
 
-export type NeonUsage =
-  | { configured: false }
-  | { configured: true; error: string }
-  | {
-      configured: true;
-      periodStart: string | null;
-      periodEnd: string | null;
-      computeHours: number | null;
-      activeHours: number | null;
-      cpuHours: number | null;
-      writtenBytes: number | null;
-      transferBytes: number | null;
-      storageBytes: number | null;
-      storageByteHours: number | null;
-    };
-
-const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
-const hours = (v: unknown) => (num(v) == null ? null : num(v)! / 3600);
-
-/**
- * Current-period usage from the Neon project endpoint (works on every Neon plan). Neon says
- * these numbers aren't for billing; the Neon console's Billing page is the source of truth.
- * Cached for 15 minutes, as Neon recommends.
- */
-const fetchNeonProject = unstable_cache(
-  async (projectId: string): Promise<NeonUsage> => {
-    const key = process.env.NEON_API_KEY;
-    if (!key) return { configured: false };
-    const res = await fetch(
-      `https://console.neon.tech/api/v2/projects/${encodeURIComponent(projectId)}`,
-      { headers: { Authorization: `Bearer ${key}`, Accept: "application/json" } }
-    );
-    if (!res.ok) return { configured: true, error: `Neon API returned ${res.status}` };
-    const p = ((await res.json()) as { project?: Record<string, unknown> }).project ?? {};
-    return {
-      configured: true,
-      periodStart: typeof p.consumption_period_start === "string" ? p.consumption_period_start : null,
-      periodEnd: typeof p.consumption_period_end === "string" ? p.consumption_period_end : null,
-      computeHours: hours(p.compute_time_seconds),
-      activeHours: hours(p.active_time_seconds),
-      cpuHours: hours(p.cpu_used_sec),
-      writtenBytes: num(p.written_data_bytes),
-      transferBytes: num(p.data_transfer_bytes),
-      storageBytes: num(p.synthetic_storage_size),
-      storageByteHours: num(p.data_storage_bytes_hour),
-    };
-  },
-  ["admin-neon-usage"],
-  { revalidate: 900 }
-);
-
-export async function getNeonUsage(): Promise<NeonUsage> {
-  const projectId = process.env.NEON_PROJECT_ID;
-  if (!process.env.NEON_API_KEY || !projectId) return { configured: false };
-  try {
-    return await fetchNeonProject(projectId);
-  } catch (e) {
-    return { configured: true, error: e instanceof Error ? e.message : "Neon API request failed" };
-  }
+/** Cache hit rate and row writes from a pg_stat_database row. Counters are bigint. */
+export function summarizeDbActivity(row: {
+  blks_hit: bigint | number;
+  blks_read: bigint | number;
+  tup_inserted: bigint | number;
+  tup_updated: bigint | number;
+  tup_deleted: bigint | number;
+  xact_commit: bigint | number;
+  since: Date | null;
+}) {
+  const hit = Number(row.blks_hit);
+  const read = Number(row.blks_read);
+  return {
+    // Share of page reads served from memory; null when nothing has been read yet.
+    cacheHitRate: hit + read > 0 ? hit / (hit + read) : null,
+    inserted: Number(row.tup_inserted),
+    updated: Number(row.tup_updated),
+    deleted: Number(row.tup_deleted),
+    commits: Number(row.xact_commit),
+    // Counters restart when the compute restarts (Neon suspends idle computes), so show the window.
+    since: row.since ? row.since.toISOString() : null,
+  };
 }

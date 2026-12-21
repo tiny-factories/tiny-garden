@@ -21,8 +21,10 @@ import {
 } from "./channel-styles";
 import {
   arenaStatusFromError,
+  BUILD_ERROR_LOCAL_ONLY,
   buildErrorCodeForArenaStatus,
   formatPersistedBuildError,
+  isLocalDatabaseUrl,
 } from "./build-errors";
 import { prisma } from "./db";
 import { isKnownTemplateSlug } from "./templates-manifest";
@@ -332,6 +334,22 @@ async function runBuild(siteId: string, opts: BuildSiteOptions = {}): Promise<st
     await fs.mkdir(outputDir, { recursive: true });
     for (const [filename, html] of files) {
       await fs.writeFile(path.join(outputDir, filename), html);
+    }
+
+    // A dev machine pointed at a shared database (e.g. production): the files above never
+    // reach the live site, so don't record this as a successful, published build.
+    if (!process.env.VERCEL && !isLocalDatabaseUrl(process.env.DATABASE_URL)) {
+      console.warn(
+        `[build] ${site.subdomain}: built locally to ${outputDir} without BLOB_READ_WRITE_TOKEN; ` +
+          "the live site was NOT updated. Rebuild on tiny.garden to publish."
+      );
+      await prisma.site.update({
+        where: { id: siteId },
+        data: {
+          lastBuildError: `${BUILD_ERROR_LOCAL_ONLY}|Built on a development machine without Blob storage; files are only in generated/${site.subdomain}`,
+        },
+      });
+      return outputDir;
     }
 
     await prisma.site.update({

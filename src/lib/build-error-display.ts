@@ -16,7 +16,7 @@ export type BuildIssueAction =
   /** Temporary failure — rebuilding usually works. */
   | "retry";
 
-export type BuildIssueKind = "auth" | "channel" | "arena-unavailable" | "unknown";
+export type BuildIssueKind = "auth" | "channel" | "arena-unavailable" | "local-only" | "unknown";
 
 export interface BuildIssue {
   kind: BuildIssueKind;
@@ -42,6 +42,19 @@ export function describeBuildError(
   const stillOnline = opts.hasLiveVersion
     ? " Your site is still online as it was last updated, but it won't pick up new blocks until this is fixed."
     : "";
+
+  // Matches BUILD_ERROR_LOCAL_ONLY in build-errors.ts (not imported: that module is server-side).
+  if (raw.startsWith("local:unpublished")) {
+    return {
+      kind: "local-only",
+      title: "Not published",
+      message: `This version was built on a development computer, so it isn't live on tiny.garden.${
+        opts.hasLiveVersion ? " Visitors still see the last published version." : ""
+      } Rebuild it on tiny.garden to publish it.`,
+      action: "retry",
+      actionLabel: "Rebuild",
+    };
+  }
 
   if (raw.startsWith("arena:401") || status === 401 || status === 403) {
     return {
