@@ -11,6 +11,7 @@ import {
 import { LandingPricing } from "@/components/landing-pricing";
 import { TemplateTicker } from "@/components/template-ticker";
 import { prisma } from "@/lib/db";
+import { EXPLORE_LISTED } from "@/lib/explore";
 import { getTemplateDisplayNames } from "@/lib/template-display-names";
 import { FeaturedSitesGallery } from "@/components/featured-sites-gallery";
 import { APP_URL, pageMetadata, SITE_DESCRIPTION } from "@/lib/seo";
@@ -32,7 +33,8 @@ interface FeaturedSite {
 async function getFeaturedSites(): Promise<FeaturedSite[]> {
   try {
     const sites = await prisma.site.findMany({
-      where: { featured: true, published: true },
+      // Featuring is curation; the owner's Explore opt-out still wins.
+      where: { ...EXPLORE_LISTED, featured: true },
       orderBy: { createdAt: "desc" },
       include: { user: { select: { arenaUsername: true } } },
     });

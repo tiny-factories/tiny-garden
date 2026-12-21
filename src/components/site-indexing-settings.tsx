@@ -7,10 +7,11 @@ const COMMON_LANGS = ["en", "de", "es", "fr", "it", "ja", "ko", "nl", "pt", "pt-
 export interface SiteIndexingValues {
   noindex: boolean;
   allowAiTraining: boolean;
+  showOnExplore: boolean;
   lang: string;
 }
 
-/** Search engines, AI crawlers and page language for one site (Settings tab). */
+/** Explore listing, search engines, AI crawlers and page language for one site (Settings tab). */
 export function SiteIndexingSettings({
   siteId,
   initial,
@@ -27,6 +28,7 @@ export function SiteIndexingSettings({
   const dirty =
     values.noindex !== saved.noindex ||
     values.allowAiTraining !== saved.allowAiTraining ||
+    values.showOnExplore !== saved.showOnExplore ||
     values.lang.trim() !== saved.lang;
 
   async function save() {
@@ -59,13 +61,33 @@ export function SiteIndexingSettings({
         <input
           type="checkbox"
           className={checkbox}
+          // Hidden from search engines implies hidden from Explore (its links are crawlable).
+          checked={!values.showOnExplore || values.noindex}
+          disabled={values.noindex}
+          onChange={(e) => setValues({ ...values, showOnExplore: !e.target.checked })}
+        />
+        <span>
+          Hide from Explore
+          <span className="block text-[11px] leading-snug text-neutral-400 dark:text-neutral-500">
+            Keeps this site off{" "}
+            <a href="/explore" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-neutral-600 dark:hover:text-neutral-300">
+              tiny.garden/explore
+            </a>
+            , the public list of sites, and out of the homepage&apos;s featured sites.
+          </span>
+        </span>
+      </label>
+      <label className="flex items-start gap-3 text-sm text-neutral-700 dark:text-neutral-300">
+        <input
+          type="checkbox"
+          className={checkbox}
           checked={values.noindex}
           onChange={(e) => setValues({ ...values, noindex: e.target.checked })}
         />
         <span>
           Hide from search engines
           <span className="block text-[11px] leading-snug text-neutral-400 dark:text-neutral-500">
-            Asks search engines and AI crawlers not to index this site. Anyone with the link can still visit it.
+            Asks search engines and AI crawlers not to index this site, and keeps it off Explore. Anyone with the link can still visit it.
           </span>
         </span>
       </label>

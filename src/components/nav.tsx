@@ -70,6 +70,16 @@ export function Nav() {
             Admin
           </Link>
         )}
+        <Link
+          href="/explore"
+          className={`text-sm transition-colors ${
+            pathname === "/explore"
+              ? "text-neutral-900 dark:text-neutral-100"
+              : "text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
+          }`}
+        >
+          Explore
+        </Link>
         {isLoggedIn ? (
           <>
             <Link

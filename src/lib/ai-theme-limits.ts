@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { estimateCostMicros, type TokenUsage } from "@/lib/ai-pricing";
 
 /**
  * Rate limits for AI theme generation (each request is one Anthropic call).
@@ -19,7 +20,12 @@ export interface AiThemeUsage {
 }
 
 export type AiThemeGuardResult =
-  | { allowed: true; usage: AiThemeUsage | null }
+  | {
+      allowed: true;
+      usage: AiThemeUsage | null;
+      /** AiThemeRequest row to fill in with tokens/cost once the call finishes. */
+      requestId: string | null;
+    }
   | {
       allowed: false;
       status: number;
@@ -52,8 +58,19 @@ export async function claimAiThemeRequest(input: {
   plan: string;
   isAdmin: boolean;
   isFriend: boolean;
+  template?: string;
 }): Promise<AiThemeGuardResult> {
-  if (input.isAdmin) return { allowed: true, usage: null };
+  if (input.isAdmin) {
+    // No limits for admins, but still record the request so Admin → Usage shows all spend.
+    // Best effort: a failed insert must not block an admin's request.
+    const row = await prisma.aiThemeRequest
+      .create({ data: { userId: input.userId, exempt: true, template: input.template }, select: { id: true } })
+      .catch((e) => {
+        console.error("ai-theme-limits: couldn't record admin request:", e);
+        return null;
+      });
+    return { allowed: true, usage: null, requestId: row?.id ?? null };
+  }
 
   const limit = getDailyAiThemeLimit(input.plan, input.isFriend);
   const now = new Date();
@@ -61,11 +78,12 @@ export async function claimAiThemeRequest(input: {
   try {
     const [usedToday, recent] = await Promise.all([
       prisma.aiThemeRequest.count({
-        where: { userId: input.userId, createdAt: { gte: startOfUtcDay(now) } },
+        where: { userId: input.userId, exempt: false, createdAt: { gte: startOfUtcDay(now) } },
       }),
       prisma.aiThemeRequest.findMany({
         where: {
           userId: input.userId,
+          exempt: false,
           createdAt: { gte: new Date(now.getTime() - BURST_WINDOW_SECONDS * 1000) },
         },
         orderBy: { createdAt: "asc" },
@@ -103,8 +121,11 @@ export async function claimAiThemeRequest(input: {
       };
     }
 
-    await prisma.aiThemeRequest.create({ data: { userId: input.userId } });
-    return { allowed: true, usage: { used: usedToday + 1, limit } };
+    const row = await prisma.aiThemeRequest.create({
+      data: { userId: input.userId, template: input.template },
+      select: { id: true },
+    });
+    return { allowed: true, usage: { used: usedToday + 1, limit }, requestId: row.id };
   } catch (e) {
     // Fail closed for non-admins (e.g. migration not yet applied): no unmetered model calls.
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2021") {
@@ -132,10 +153,45 @@ export async function getAiThemeUsage(input: {
   const limit = getDailyAiThemeLimit(input.plan, input.isFriend);
   try {
     const used = await prisma.aiThemeRequest.count({
-      where: { userId: input.userId, createdAt: { gte: startOfUtcDay(new Date()) } },
+      where: { userId: input.userId, exempt: false, createdAt: { gte: startOfUtcDay(new Date()) } },
     });
     return { used, limit };
   } catch {
     return null;
+  }
+}
+
+/** Fill in a claimed request with what the model call used. Never throws. */
+export async function recordAiThemeResult(
+  requestId: string | null,
+  result: {
+    status: "ok" | "error";
+    model?: string | null;
+    usage?: TokenUsage | null;
+    durationMs: number;
+  }
+): Promise<void> {
+  if (!requestId) return;
+  const u = result.usage;
+  try {
+    await prisma.aiThemeRequest.update({
+      where: { id: requestId },
+      data: {
+        status: result.status,
+        model: result.model ?? null,
+        durationMs: Math.round(result.durationMs),
+        ...(u
+          ? {
+              inputTokens: u.inputTokens,
+              outputTokens: u.outputTokens,
+              cacheReadTokens: u.cacheReadTokens,
+              cacheWriteTokens: u.cacheWriteTokens,
+              costMicros: estimateCostMicros(result.model, u),
+            }
+          : {}),
+      },
+    });
+  } catch (e) {
+    console.error("ai-theme-limits: couldn't record usage:", e);
   }
 }

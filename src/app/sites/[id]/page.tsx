@@ -48,6 +48,7 @@ interface Site {
   lastBuildError: string | null;
   noindex?: boolean;
   allowAiTraining?: boolean;
+  showOnExplore?: boolean;
   lang?: string;
 }
 
@@ -802,16 +803,17 @@ export default function SiteSettingsPage() {
                 )}
               </div>
 
-              {/* Search engines, AI crawlers, language */}
+              {/* Explore listing, search engines, AI crawlers, language */}
               <div>
                 <h3 className="text-xs font-medium text-neutral-500 mb-3 dark:text-neutral-400">
-                  Search &amp; AI
+                  Visibility
                 </h3>
                 <SiteIndexingSettings
                   siteId={site.id}
                   initial={{
                     noindex: site.noindex ?? false,
                     allowAiTraining: site.allowAiTraining ?? true,
+                    showOnExplore: site.showOnExplore ?? true,
                     lang: site.lang ?? "en",
                   }}
                   onSaved={(v) => setSite({ ...site, ...v })}

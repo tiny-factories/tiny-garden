@@ -4,6 +4,7 @@ import path from "path";
 
 import { BUILTIN_FONTS, GOOGLE_FONTS } from "./fonts";
 import { escapeCssForStyleTag } from "./css-safety";
+import type { TokenUsage } from "./ai-pricing";
 import {
   DEFAULT_THEME_COLORS,
   DEFAULT_THEME_FONTS,
@@ -189,6 +190,11 @@ export async function generateAiSiteTheme(input: {
   history?: string[];
   /** Plain-text summary of the owner's channel content (see summarizeChannelForTheme). */
   channelSummary?: string | null;
+  /**
+   * Called as soon as the model responds (before parsing), with the model that served the
+   * request and its token usage, so spend is recorded even if the output is unusable.
+   */
+  onUsage?: (info: { model: string; usage: TokenUsage }) => void;
 }): Promise<AiSiteThemeResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
@@ -234,6 +240,16 @@ export async function generateAiSiteTheme(input: {
       },
     ],
     messages: [{ role: "user", content }],
+  });
+
+  input.onUsage?.({
+    model: msg.model,
+    usage: {
+      inputTokens: msg.usage.input_tokens ?? 0,
+      outputTokens: msg.usage.output_tokens ?? 0,
+      cacheReadTokens: msg.usage.cache_read_input_tokens ?? 0,
+      cacheWriteTokens: msg.usage.cache_creation_input_tokens ?? 0,
+    },
   });
 
   if (msg.stop_reason === "refusal") {

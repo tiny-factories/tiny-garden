@@ -168,10 +168,16 @@ export function FeaturedSitesGallery({
   return (
     <section className="border-t border-neutral-100 bg-neutral-50 py-16 dark:border-neutral-800 dark:bg-neutral-950">
       <div className="mx-auto max-w-6xl px-4">
-        <div className="mb-6 md:mb-8">
+        <div className="mb-6 flex items-baseline justify-between gap-4 md:mb-8">
           <h2 className="text-xs font-medium uppercase tracking-wider text-neutral-400 dark:text-neutral-500">
             Featured sites
           </h2>
+          <Link
+            href="/explore"
+            className="text-xs text-neutral-500 underline underline-offset-2 transition-colors hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
+          >
+            Explore all sites
+          </Link>
         </div>
 
         <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-10">
