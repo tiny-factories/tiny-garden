@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seriesByDay, statValue, toXY, umamiOrigin } from "./umami-stats";
+import { seriesByMonth, statValue, toXY, umamiOrigin } from "./umami-stats";
 
 describe("umami-stats helpers", () => {
   it("derives the API origin from the tracking script URL", () => {
@@ -23,14 +23,14 @@ describe("umami-stats helpers", () => {
     expect(toXY(null)).toEqual([]);
   });
 
-  it("buckets daily series by UTC date, ignoring days outside the window", () => {
-    const m = seriesByDay(
+  it("buckets monthly series by UTC month, ignoring months outside the range", () => {
+    const m = seriesByMonth(
       [
-        { x: "2026-12-20 00:00:00", y: 3 },
-        { x: "2026-12-21T00:00:00Z", y: 4 },
-        { x: "2026-11-01 00:00:00", y: 9 },
+        { x: "2026-11-01 00:00:00", y: 3 },
+        { x: "2026-12-01T00:00:00Z", y: 4 },
+        { x: "2026-02-01 00:00:00", y: 9 },
       ],
-      ["2026-12-20", "2026-12-21"]
+      ["2026-11", "2026-12"]
     );
     expect([...m.values()]).toEqual([3, 4]);
   });

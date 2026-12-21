@@ -3,10 +3,10 @@ import type { ReactNode } from "react";
 
 const SECTIONS = [
   { id: "sites", label: "Sites", href: "/admin" },
-  { id: "usage", label: "Usage", href: "/admin/usage" },
+  { id: "analytics", label: "Analytics", href: "/admin/analytics" },
 ] as const;
 
-/** "Admin" title plus the Sites / Usage switch shared by the admin pages. */
+/** "Admin" title plus the Sites / Analytics switch shared by the admin pages. */
 export function AdminHeader({
   current,
   children,

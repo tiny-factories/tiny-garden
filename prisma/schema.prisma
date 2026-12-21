@@ -181,3 +181,19 @@ model AiThemeRequest {
   @@index([userId, createdAt])
   @@index([createdAt])
 }
+
+/// One row per UTC day, written by the daily /api/cron/snapshot job, so Admin → Analytics can
+/// chart totals that have no history of their own (database size, Blob storage, leftovers).
+model UsageSnapshot {
+  day              DateTime @id @db.Date
+  users            Int
+  sites            Int
+  publishedSites   Int
+  proSubscriptions Int
+  dbBytes          BigInt
+  /// Null when Blob isn't configured or the scan failed that day.
+  blobBytes        BigInt?
+  blobFiles        Int?
+  leftoverBytes    BigInt?
+  createdAt        DateTime @default(now())
+}

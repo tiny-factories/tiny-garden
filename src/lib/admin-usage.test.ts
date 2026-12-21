@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { dayKeys, summarizeAiUsage, summarizeDbActivity, type AiUsageRow } from "./admin-usage";
+import { summarizeAiUsage, summarizeBuilds, summarizeDbActivity, type AiUsageRow } from "./admin-usage";
 
-const now = new Date("2026-12-21T12:00:00Z");
+const KEYS = ["2026-10", "2026-11", "2026-12"];
+
 const row = (over: Partial<AiUsageRow>): AiUsageRow => ({
   createdAt: new Date("2026-12-21T10:00:00Z"),
   userId: "u1",
@@ -17,12 +18,6 @@ const row = (over: Partial<AiUsageRow>): AiUsageRow => ({
   ...over,
 });
 
-describe("dayKeys", () => {
-  it("lists UTC days oldest first, ending today", () => {
-    expect(dayKeys(3, now)).toEqual(["2026-12-19", "2026-12-20", "2026-12-21"]);
-  });
-});
-
 describe("summarizeAiUsage", () => {
   it("totals cost, tokens and outcomes", () => {
     const s = summarizeAiUsage(
@@ -32,8 +27,7 @@ describe("summarizeAiUsage", () => {
         // Before tracking: counted as a request, but no tokens or cost.
         row({ status: null, inputTokens: null, outputTokens: null, cacheReadTokens: null, costMicros: null, durationMs: null }),
       ],
-      7,
-      now
+      KEYS
     );
     expect(s.requests).toBe(3);
     expect(s.succeeded).toBe(1);
@@ -45,21 +39,23 @@ describe("summarizeAiUsage", () => {
     expect(s.cacheHitRate).toBeCloseTo(6000 / 8000);
   });
 
-  it("buckets by day and ignores rows outside the window for the chart", () => {
+  it("buckets by month and leaves out months outside the range", () => {
     const s = summarizeAiUsage(
-      [row({}), row({ createdAt: new Date("2026-12-19T23:59:00Z") }), row({ createdAt: new Date("2026-11-01T00:00:00Z") })],
-      3,
-      now
+      [
+        row({}),
+        row({ createdAt: new Date("2026-10-31T23:59:00Z") }),
+        row({ createdAt: new Date("2026-01-01T00:00:00Z") }),
+      ],
+      KEYS
     );
-    expect(s.daily.map((d) => d.requests)).toEqual([1, 0, 1]);
-    expect(s.daily.at(-1)!.costUsd).toBeCloseTo(0.0073);
+    expect(s.monthly.map((d) => d.requests)).toEqual([1, 0, 1]);
+    expect(s.monthly.at(-1)!.costUsd).toBeCloseTo(0.0073);
   });
 
   it("ranks users by cost and flags admins", () => {
     const s = summarizeAiUsage(
       [row({ userId: "cheap", costMicros: 100 }), row({ userId: "admin", exempt: true, costMicros: 9_000 })],
-      7,
-      now
+      KEYS
     );
     expect(s.topUsers.map((u) => [u.userId, u.admin])).toEqual([
       ["admin", true],
@@ -68,11 +64,30 @@ describe("summarizeAiUsage", () => {
   });
 
   it("handles no requests", () => {
-    const s = summarizeAiUsage([], 7, now);
+    const s = summarizeAiUsage([], KEYS);
     expect(s.requests).toBe(0);
     expect(s.cacheHitRate).toBeNull();
     expect(s.avgCostUsd).toBeNull();
-    expect(s.daily).toHaveLength(7);
+    expect(s.monthly).toHaveLength(3);
+  });
+});
+
+describe("summarizeBuilds", () => {
+  it("splits each month into accepted and other outcomes", () => {
+    const b = summarizeBuilds(
+      [
+        { createdAt: new Date("2026-11-03T00:00:00Z"), status: "accepted", trigger: "web" },
+        { createdAt: new Date("2026-12-01T00:00:00Z"), status: "accepted", trigger: "cli" },
+        { createdAt: new Date("2026-12-02T00:00:00Z"), status: "rate_limited", trigger: "web" },
+      ],
+      KEYS
+    );
+    expect(b.monthly).toEqual([
+      { month: "2026-10", accepted: 0, other: 0 },
+      { month: "2026-11", accepted: 1, other: 0 },
+      { month: "2026-12", accepted: 1, other: 1 },
+    ]);
+    expect(b.byTrigger).toEqual({ web: 2, cli: 1 });
   });
 });
 

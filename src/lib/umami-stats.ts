@@ -1,30 +1,13 @@
 import { unstable_cache } from "next/cache";
-import { dayKeys } from "@/lib/admin-usage";
+import { LAUNCH_MONTH, monthKeys, monthStart } from "@/lib/analytics/months";
 
 /**
- * Read-only traffic stats from tiny.garden's Umami (self-hosted, v3) for Admin → Usage.
+ * Read-only traffic stats from tiny.garden's Umami (self-hosted, v3) for Admin → Analytics.
  * Auth: UMAMI_API_KEY (Bearer), or UMAMI_USERNAME / UMAMI_PASSWORD via /api/auth/login.
  * The instance and website come from the same NEXT_PUBLIC_UMAMI_* vars as the tracking script.
  */
 
 type XY = { x: string; y: number };
-
-export type UmamiOverview =
-  | { configured: false; reason: string }
-  | { configured: true; error: string; dashboardUrl: string }
-  | {
-      configured: true;
-      dashboardUrl: string;
-      visitors: number;
-      visits: number;
-      pageviews: number;
-      bounceRate: number | null;
-      avgVisitSeconds: number | null;
-      daily: { date: string; pageviews: number; visitors: number }[];
-      topPages: XY[];
-      topReferrers: XY[];
-      events: XY[];
-    };
 
 /** Umami's API origin, derived from the tracking-script URL (e.g. https://umami.example.com/script.js). */
 export function umamiOrigin(scriptUrl: string | undefined): string | null {
@@ -49,16 +32,6 @@ export function toXY(raw: unknown): XY[] {
     .filter((r) => r.x);
 }
 
-/** Fold Umami's `{x: "2026-12-20 00:00:00" | ISO, y}` series into our fixed UTC day buckets. */
-export function seriesByDay(series: XY[], keys: string[]): Map<string, number> {
-  const out = new Map(keys.map((k) => [k, 0]));
-  for (const p of series) {
-    const k = p.x.slice(0, 10);
-    if (out.has(k)) out.set(k, out.get(k)! + p.y);
-  }
-  return out;
-}
-
 let cachedToken: { origin: string; token: string } | null = null;
 
 async function authHeader(origin: string, forceLogin = false): Promise<string> {
@@ -72,6 +45,9 @@ async function authHeader(origin: string, forceLogin = false): Promise<string> {
       password: process.env.UMAMI_PASSWORD,
     }),
   });
+  if (res.status === 401) {
+    throw new Error("Umami rejected UMAMI_USERNAME / UMAMI_PASSWORD. Check they match a user in Umami.");
+  }
   if (!res.ok) throw new Error(`Umami login failed (${res.status})`);
   const body = (await res.json()) as { token?: string; requiresTwoFactor?: boolean };
   if (!body.token) {
@@ -98,62 +74,108 @@ async function umamiGet(origin: string, path: string, params: Record<string, str
   return res.json();
 }
 
-const loadOverview = unstable_cache(
-  async (origin: string, websiteId: string, days: number): Promise<UmamiOverview> => {
-    const endAt = Date.now();
-    const startAt = endAt - days * 24 * 60 * 60 * 1000;
-    const range = { startAt: String(startAt), endAt: String(endAt) };
-    const base = `/websites/${encodeURIComponent(websiteId)}`;
-    const metrics = (type: string, limit: number) =>
-      umamiGet(origin, `${base}/metrics`, { ...range, type, limit: String(limit) }).then(toXY);
+export type UmamiTraffic =
+  | { configured: false; reason: string }
+  | { configured: true; error: string; dashboardUrl: string }
+  | {
+      configured: true;
+      dashboardUrl: string;
+      /** Every month since launch; the last one is the month so far. */
+      months: { month: string; pageviews: number; visitors: number }[];
+      thisMonth: UmamiPeriod;
+      lastMonth: UmamiPeriod;
+      /** Last 30 days. */
+      topPages: XY[];
+      topReferrers: XY[];
+      events: XY[];
+    };
 
-    const [stats, series, pages, referrers, events] = await Promise.all([
-      umamiGet(origin, `${base}/stats`, range) as Promise<Record<string, unknown>>,
-      umamiGet(origin, `${base}/pageviews`, { ...range, unit: "day", timezone: "UTC" }) as Promise<{
-        pageviews?: unknown;
-        sessions?: unknown;
-      }>,
+export type UmamiPeriod = {
+  visitors: number;
+  visits: number;
+  pageviews: number;
+  bounceRate: number | null;
+  avgVisitSeconds: number | null;
+};
+
+/** Fold Umami's `{x: "2026-12-01 00:00:00" | ISO, y}` series into "YYYY-MM" buckets. */
+export function seriesByMonth(series: XY[], keys: string[]): Map<string, number> {
+  const out = new Map(keys.map((k) => [k, 0]));
+  for (const p of series) {
+    const k = p.x.slice(0, 7);
+    if (out.has(k)) out.set(k, out.get(k)! + p.y);
+  }
+  return out;
+}
+
+function period(stats: Record<string, unknown>): UmamiPeriod {
+  const visits = statValue(stats.visits);
+  return {
+    visitors: statValue(stats.visitors),
+    visits,
+    pageviews: statValue(stats.pageviews),
+    bounceRate: visits ? statValue(stats.bounces) / visits : null,
+    avgVisitSeconds: visits ? statValue(stats.totaltime) / visits : null,
+  };
+}
+
+const loadTraffic = unstable_cache(
+  async (origin: string, websiteId: string, monthKey: string): Promise<UmamiTraffic> => {
+    const now = Date.now();
+    const keys = monthKeys(LAUNCH_MONTH);
+    const base = `/websites/${encodeURIComponent(websiteId)}`;
+    const span = (start: number, end: number) => ({ startAt: String(start), endAt: String(end) });
+    const thisStart = monthStart(monthKey).getTime();
+    const lastStart = monthStart(keys[keys.length - 2] ?? monthKey).getTime();
+    const last30 = span(now - 30 * 86_400_000, now);
+    const metrics = (type: string, limit: number) =>
+      umamiGet(origin, `${base}/metrics`, { ...last30, type, limit: String(limit) }).then(toXY);
+
+    const [series, thisStats, lastStats, pages, referrers, events] = await Promise.all([
+      umamiGet(origin, `${base}/pageviews`, {
+        ...span(monthStart(LAUNCH_MONTH).getTime(), now),
+        unit: "month",
+        timezone: "UTC",
+      }) as Promise<{ pageviews?: unknown; sessions?: unknown }>,
+      umamiGet(origin, `${base}/stats`, span(thisStart, now)) as Promise<Record<string, unknown>>,
+      umamiGet(origin, `${base}/stats`, span(lastStart, thisStart - 1)) as Promise<Record<string, unknown>>,
       // v3 calls page metrics "path"; v2 called them "url".
       metrics("path", 10).catch(() => metrics("url", 10)),
       metrics("referrer", 10),
       metrics("event", 30),
     ]);
 
-    const visits = statValue(stats.visits);
-    const keys = dayKeys(days);
-    const pv = seriesByDay(toXY(series.pageviews), keys);
-    const vs = seriesByDay(toXY(series.sessions), keys);
+    const pv = seriesByMonth(toXY(series.pageviews), keys);
+    const vs = seriesByMonth(toXY(series.sessions), keys);
     return {
       configured: true,
       dashboardUrl: `${origin}/websites/${websiteId}`,
-      visitors: statValue(stats.visitors),
-      visits,
-      pageviews: statValue(stats.pageviews),
-      bounceRate: visits ? statValue(stats.bounces) / visits : null,
-      avgVisitSeconds: visits ? statValue(stats.totaltime) / visits : null,
-      daily: keys.map((date) => ({ date, pageviews: pv.get(date) ?? 0, visitors: vs.get(date) ?? 0 })),
+      months: keys.map((month) => ({ month, pageviews: pv.get(month) ?? 0, visitors: vs.get(month) ?? 0 })),
+      thisMonth: period(thisStats),
+      lastMonth: period(lastStats),
       topPages: pages,
       topReferrers: referrers,
       events,
     };
   },
-  ["admin-umami-overview"],
-  { revalidate: 600 }
+  ["admin-umami-traffic"],
+  { revalidate: 900 }
 );
 
-export async function getUmamiOverview(days: number): Promise<UmamiOverview> {
+/** Monthly traffic since launch from Umami, cached for 15 minutes. */
+export async function getUmamiTraffic(): Promise<UmamiTraffic> {
   const websiteId = process.env.NEXT_PUBLIC_UMAMI_WEBSITE_ID;
   const origin = umamiOrigin(process.env.NEXT_PUBLIC_UMAMI_URL);
   if (!websiteId || !origin) return { configured: false, reason: "Umami tracking isn't set up." };
   if (!process.env.UMAMI_API_KEY && !(process.env.UMAMI_USERNAME && process.env.UMAMI_PASSWORD)) {
     return {
       configured: false,
-      reason: "Add UMAMI_API_KEY (or UMAMI_USERNAME and UMAMI_PASSWORD for a view-only user) to Vercel.",
+      reason: "Add UMAMI_USERNAME and UMAMI_PASSWORD (a view-only Umami user) to Vercel.",
     };
   }
   try {
-    // Errors throw out of the cached function, so a failure isn't cached for 10 minutes.
-    return await loadOverview(origin, websiteId, days);
+    // Errors throw out of the cached function, so a failure isn't cached.
+    return await loadTraffic(origin, websiteId, monthKeys(LAUNCH_MONTH).at(-1)!);
   } catch (e) {
     return {
       configured: true,

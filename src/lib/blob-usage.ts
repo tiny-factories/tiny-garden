@@ -127,6 +127,11 @@ export type BlobUsage = {
   };
   /** Sites whose images can't be checked until their next build writes a manifest. */
   unchecked: { sites: number; bytes: number };
+  /**
+   * Files still stored, grouped by the month they were uploaded ("YYYY-MM", oldest first).
+   * A lower bound on past storage: deleted files are gone from the listing.
+   */
+  byUploadMonth: { month: string; bytes: number; files: number }[];
   scannedAt: string;
 };
 
@@ -153,9 +158,13 @@ export function summarizeBlobUsage(
     other: bucket(),
   };
   let totalBytes = 0;
+  const uploads = new Map<string, Bucket>();
 
   for (const b of blobs) {
     totalBytes += b.size;
+    const month = new Date(b.uploadedAt).toISOString().slice(0, 7);
+    if (!uploads.has(month)) uploads.set(month, bucket());
+    add(uploads.get(month)!, b.size);
     const where = folderOf(b.pathname);
     if (where && siteByFolder.has(where.folder)) {
       const list = folders.get(where.folder) ?? [];
@@ -232,6 +241,9 @@ export function summarizeBlobUsage(
     siteCount: perSite.length,
     leftovers,
     unchecked,
+    byUploadMonth: [...uploads.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([month, b]) => ({ month, bytes: b.bytes, files: b.files })),
     scannedAt: now.toISOString(),
   };
 }

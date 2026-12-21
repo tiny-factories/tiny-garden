@@ -1,14 +1,5 @@
+import { LAUNCH_MONTH, monthKeys, monthOf } from "@/lib/analytics/months";
 import { prisma } from "@/lib/db";
-
-/** Day buckets (UTC, YYYY-MM-DD) for the last `days` days, oldest first. */
-export function dayKeys(days: number, now = new Date()): string[] {
-  const keys: string[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
-    keys.push(d.toISOString().slice(0, 10));
-  }
-  return keys;
-}
 
 export type AiUsageRow = {
   createdAt: Date;
@@ -39,14 +30,15 @@ export type AiUsageSummary = {
   cacheHitRate: number | null;
   avgDurationMs: number | null;
   avgCostUsd: number | null;
-  daily: { date: string; requests: number; costUsd: number }[];
+  /** Every month since launch, oldest first. */
+  monthly: { month: string; requests: number; costUsd: number }[];
   byModel: { model: string; requests: number; costUsd: number }[];
   topUsers: { userId: string; requests: number; costUsd: number; admin: boolean }[];
 };
 
 /** Pure aggregation over AiThemeRequest rows (tested without a database). */
-export function summarizeAiUsage(rows: AiUsageRow[], days: number, now = new Date()): AiUsageSummary {
-  const daily = new Map(dayKeys(days, now).map((k) => [k, { requests: 0, costMicros: 0 }]));
+export function summarizeAiUsage(rows: AiUsageRow[], keys: string[]): AiUsageSummary {
+  const monthly = new Map(keys.map((k) => [k, { requests: 0, costMicros: 0 }]));
   const byModel = new Map<string, { requests: number; costMicros: number }>();
   const byUser = new Map<string, { requests: number; costMicros: number; admin: boolean }>();
   let succeeded = 0;
@@ -78,10 +70,10 @@ export function summarizeAiUsage(rows: AiUsageRow[], days: number, now = new Dat
       durationCount++;
     }
 
-    const day = daily.get(r.createdAt.toISOString().slice(0, 10));
-    if (day) {
-      day.requests++;
-      day.costMicros += cost;
+    const month = monthly.get(monthOf(r.createdAt));
+    if (month) {
+      month.requests++;
+      month.costMicros += cost;
     }
     const m = byModel.get(r.model ?? "unknown") ?? { requests: 0, costMicros: 0 };
     m.requests++;
@@ -110,8 +102,8 @@ export function summarizeAiUsage(rows: AiUsageRow[], days: number, now = new Dat
     cacheHitRate: promptTokens > 0 ? cacheRead / promptTokens : null,
     avgDurationMs: durationCount ? Math.round(durationSum / durationCount) : null,
     avgCostUsd: costed ? usd(costMicros) / costed : null,
-    daily: [...daily.entries()].map(([date, d]) => ({
-      date,
+    monthly: [...monthly.entries()].map(([month, d]) => ({
+      month,
       requests: d.requests,
       costUsd: usd(d.costMicros),
     })),
@@ -125,10 +117,9 @@ export function summarizeAiUsage(rows: AiUsageRow[], days: number, now = new Dat
   };
 }
 
-export async function getAiUsage(days: number) {
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+/** AI theme requests since launch: per-month spend, plus all-time totals, models and top users. */
+export async function getAiUsage() {
   const rows = await prisma.aiThemeRequest.findMany({
-    where: { createdAt: { gte: since } },
     select: {
       createdAt: true,
       userId: true,
@@ -143,7 +134,7 @@ export async function getAiUsage(days: number) {
       durationMs: true,
     },
   });
-  const summary = summarizeAiUsage(rows, days);
+  const summary = summarizeAiUsage(rows, monthKeys(LAUNCH_MONTH));
   const users = await prisma.user.findMany({
     where: { id: { in: summary.topUsers.map((u) => u.userId) } },
     select: { id: true, arenaUsername: true },
@@ -158,23 +149,28 @@ export async function getAiUsage(days: number) {
   };
 }
 
-/** Build activity: build requests per day and how they ended. */
-export async function getBuildActivity(days: number) {
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+/** Build requests per month since launch, by outcome, plus sites failing to build right now. */
+export async function getBuildActivity() {
+  const keys = monthKeys(LAUNCH_MONTH);
   const [rows, failingSites, publishedSites] = await Promise.all([
-    prisma.buildRequest.findMany({
-      where: { createdAt: { gte: since } },
-      select: { createdAt: true, status: true, trigger: true },
-    }),
+    prisma.buildRequest.findMany({ select: { createdAt: true, status: true, trigger: true } }),
     prisma.site.count({ where: { lastBuildError: { not: null } } }),
     prisma.site.count({ where: { published: true } }),
   ]);
-  const daily = new Map(dayKeys(days).map((k) => [k, 0]));
+  return { ...summarizeBuilds(rows, keys), failingSites, publishedSites };
+}
+
+/** Pure: build requests per month (accepted vs other outcomes) and totals by status and source. */
+export function summarizeBuilds(rows: { createdAt: Date; status: string; trigger: string }[], keys: string[]) {
+  const monthly = new Map(keys.map((k) => [k, { accepted: 0, other: 0 }]));
   const byStatus: Record<string, number> = {};
   const byTrigger: Record<string, number> = {};
   for (const r of rows) {
-    const k = r.createdAt.toISOString().slice(0, 10);
-    if (daily.has(k)) daily.set(k, daily.get(k)! + 1);
+    const m = monthly.get(monthOf(r.createdAt));
+    if (m) {
+      if (r.status === "accepted") m.accepted++;
+      else m.other++;
+    }
     byStatus[r.status] = (byStatus[r.status] ?? 0) + 1;
     byTrigger[r.trigger] = (byTrigger[r.trigger] ?? 0) + 1;
   }
@@ -182,9 +178,7 @@ export async function getBuildActivity(days: number) {
     requests: rows.length,
     byStatus,
     byTrigger,
-    daily: [...daily.entries()].map(([date, count]) => ({ date, count })),
-    failingSites,
-    publishedSites,
+    monthly: [...monthly.entries()].map(([month, m]) => ({ month, ...m })),
   };
 }
 
