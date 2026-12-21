@@ -26,3 +26,18 @@ describe("describeBuildError", () => {
     }
   });
 });
+
+describe("describeBuildError: local-only builds", () => {
+  const raw = "local:unpublished|Built on a development machine without Blob storage; files are only in generated/x";
+
+  it("explains the site isn't live and offers a rebuild", () => {
+    const issue = describeBuildError(raw);
+    expect(issue).toMatchObject({ kind: "local-only", title: "Not published", action: "retry", actionLabel: "Rebuild" });
+    expect(issue!.message).toMatch(/Rebuild it on tiny\.garden/);
+    expect(issue!.message).not.toMatch(/Visitors still see/);
+  });
+
+  it("mentions the live version when there is one", () => {
+    expect(describeBuildError(raw, { hasLiveVersion: true })!.message).toMatch(/Visitors still see the last published version/);
+  });
+});

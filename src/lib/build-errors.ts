@@ -1,6 +1,34 @@
 /** Prefix for persisted build/cron failures (stored in Site.lastBuildError). */
 export const BUILD_ERROR_ARENA_AUTH = "arena:401";
 export const BUILD_ERROR_ARENA_CHANNEL = "arena:404";
+/**
+ * Built on a development machine with no Blob storage while connected to a shared (e.g.
+ * production) database: the files only exist in that machine's generated/ folder, so the
+ * live site wasn't updated. Not a cron skip reason: the next hosted build fixes it.
+ */
+export const BUILD_ERROR_LOCAL_ONLY = "local:unpublished";
+
+/**
+ * True when DATABASE_URL points at a database on this machine (localhost, loopback or a
+ * Unix socket). Anything else is treated as shared, so a local build must not mark the
+ * site as published there.
+ */
+export function isLocalDatabaseUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  // libpq's ?host= wins (and may be a Unix socket dir); URL() rejects host-less strings.
+  const hostParam = url.match(/[?&]host=([^&]*)/)?.[1];
+  let host: string;
+  if (hostParam !== undefined) {
+    host = decodeURIComponent(hostParam);
+  } else {
+    try {
+      host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+    } catch {
+      return false;
+    }
+  }
+  return host === "" || host.startsWith("/") || ["localhost", "127.0.0.1", "::1"].includes(host);
+}
 
 const CRON_SKIP_PREFIXES = [BUILD_ERROR_ARENA_AUTH, BUILD_ERROR_ARENA_CHANNEL] as const;
 

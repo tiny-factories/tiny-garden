@@ -69,7 +69,7 @@ export function BuildIssueNotice({
           onClick={onRetry}
           disabled={retrying}
         >
-          {retrying ? "Updating…" : "Try again"}
+          {retrying ? "Updating…" : (issue.actionLabel ?? "Try again")}
         </Button>
       );
     }
