@@ -109,11 +109,17 @@ export default function NewSitePage() {
     fetch("/api/templates")
       .then((r) => r.json())
       .then((data: TemplateMeta[]) => {
-        setTemplates(
-          (Array.isArray(data) ? data : []).filter(
-            (t) => !t.hidden && t.id !== CUSTOM_TEMPLATE_ID
-          )
+        const pickable = (Array.isArray(data) ? data : []).filter(
+          (t) => !t.hidden && t.id !== CUSTOM_TEMPLATE_ID
         );
+        setTemplates(pickable);
+        // "Use this template" on /templates/[slug] links here with ?template=<slug>.
+        const wanted = new URLSearchParams(window.location.search).get("template");
+        if (wanted && pickable.some((t) => t.id === wanted)) {
+          setTemplateId(wanted);
+          setStage("build");
+          track("new-site-template-picked", { template: wanted, from: "template-page" });
+        }
       });
   }, []);
 

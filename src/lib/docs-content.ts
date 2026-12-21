@@ -10,7 +10,7 @@ export const DOCS_BLOCK_TYPES = [
   {
     type: "text",
     arena: "Text",
-    fields: "title, description, content (HTML from Are.na)",
+    fields: "title, description, content (the formatted text from Are.na)",
   },
   {
     type: "link",
@@ -137,12 +137,11 @@ export const DOCS_TEMPLATES: {
     id: "directory",
     name: "Directory",
     summary:
-      "Single continuous list with client-side search; a four-button sort toolbar (inline Lucide SVGs) defaults to A–Z by row title label.",
+      "One continuous list with search and sorting. Every block that isn't a link gets its own page on your site.",
     notes: [
-      "Each block is one row: Link blocks open their outbound URL (upper-right arrow when off are.na); all other block types open a static child page on the same site (`block-{id}.html`) with full content and a “View on Are.na” link. Child pages are emitted at build time next to `index.html` and are served from blob storage or `generated/` like the home page.",
-      "Hovering a row shows a large floating preview that follows the pointer: images and link thumbnails as before; Text blocks show a plain-text excerpt; PDF attachments embed in a small viewer; other types fall back to a type chip when there is no visual.",
-      "Search filters rows client-side. Alphabetical sorts use the same label as the list row (`directoryLabel` / `data-sort-label`): A–Z restores the server build order; Z–A re-sorts those labels in reverse with a stable tie-break on block id. Date sorts order by `created_at` only.",
-      "Sort toolbar icons match Lucide v1 paths inlined in `templates/directory/index.hbs` (stroke, `currentColor`): ArrowDownAZ → A–Z, ArrowDownZA → Z–A, CalendarArrowDown → newest first, CalendarArrowUp → oldest first. Titles and `aria-label` describe each action for tooltips and AT.",
+      "Each block is one row. Link blocks open their website (an arrow marks links that leave Are.na); every other block opens its own page with the full content and a “View on Are.na” link.",
+      "Hover a row for a large preview: images and link thumbnails, a text excerpt for Text blocks, a small viewer for PDFs, or a type label when there's nothing to show.",
+      "Search filters the list as you type. Sort A–Z (your channel's order), Z–A, newest first or oldest first.",
     ],
   },
   {
@@ -194,16 +193,93 @@ export const DOCS_TEMPLATES: {
     ],
   },
   {
-    id: "library-proposed",
-    name: "Library (proposed)",
-    summary:
-      "Finder-like knowledge browser for document-heavy channels, with stable reading and predictable metadata.",
+    id: "case-study",
+    name: "Case Study",
+    summary: "A project story told in numbered sections, one per block (01, 02, 03…).",
     notes: [
-      "Two-pane layout: left for sections/filters, right for document preview and metadata.",
-      "Prioritizes text, link, and attachment blocks; image/media blocks become supplementary references.",
-      "Attachment labels should prefer title/description before falling back to file name.",
-      "Dates should stay clean and sortable in UTC using YYYY-MM-DD and optional HH:mm (24-hour).",
-      "Designed for research teams, archives, policy/legal docs, and internal knowledge bases.",
+      "Each section is labelled with its number and block type, so the order of your channel becomes the order of the story.",
+      "Image: figure with title and description below it.",
+      "Text: optional title and the full text.",
+      "Link: card with thumbnail, title, description and the site it comes from.",
+      "Media: optional title, the embed, then the description.",
+      "Attachment: preview when there is one, a video player for videos, and a download button.",
+    ],
+  },
+  {
+    id: "custom",
+    name: "Custom",
+    summary:
+      "The Blog layout, styled by an AI theme. You describe the look in New site; tiny.garden generates colours, fonts and layout CSS for it.",
+    notes: [
+      "Blocks render exactly as in Blog; only the styling changes.",
+      "Download the theme as a file to edit it yourself (or with your own AI tools), then upload it again.",
+      "A Text block titled styles.css in your channel is still applied on top.",
+    ],
+  },
+  {
+    id: "event",
+    name: "Event",
+    summary: "An agenda: every block is a row with its date on the left and the content on the right.",
+    notes: [
+      "The date shown is when the block was added to Are.na, so add blocks in the order of your programme.",
+      "Image: figure with title and description.",
+      "Text: optional title and the full text. Good for session descriptions.",
+      "Link: card with thumbnail, title and description. Use these for tickets, registration or venue links.",
+      "Media: optional title, embed and description.",
+      "Attachment: preview, video player for videos, and a download button. Good for schedules and PDFs.",
+    ],
+  },
+  {
+    id: "finder",
+    name: "Finder",
+    summary: "Your channel as a desktop file browser, filling the whole window.",
+    notes: [
+      "Switch between Icons, List and Columns. Columns adds a preview pane on the right.",
+      "Search filters the files as you type.",
+      "Images and link thumbnails become icons; other blocks show their file type.",
+      "Click an item to show the full block (image, text, link, embed or attachment). Double-click opens the original: the link's website, the file itself, or the block on Are.na.",
+    ],
+  },
+  {
+    id: "library",
+    name: "Library",
+    summary: "A catalogue: one row per block with a thumbnail, title, type and date. Open a row to read the entry.",
+    notes: [
+      "Rows show the block title, or the link title, or “Untitled”. Attachments show their file type (PDF, Video…).",
+      "Thumbnails come from the image, link preview or attachment preview, when there is one.",
+      "Opening a row expands the full block in place: image with caption, text, link card, embed, or attachment with download.",
+    ],
+  },
+  {
+    id: "link-in-bio",
+    name: "Link in Bio",
+    summary: "A mobile-first profile page: your avatar, channel title and description, then your links.",
+    notes: [
+      "All Link blocks appear first as a stack of buttons, in channel order.",
+      "Everything else (images, text, embeds and attachments) follows below the links.",
+      "Attachments get a download button, so it works for press kits and resources too.",
+    ],
+  },
+  {
+    id: "map",
+    name: "Map / Places",
+    summary: "A numbered list of places with a small world map above it.",
+    notes: [
+      "To pin a block, put coordinates in its title or description, as latitude, longitude (for example 51.5, -0.12).",
+      "Clicking a pin scrolls to that place in the list. Blocks without coordinates stay in the list without a pin.",
+      "Each place renders like the other templates: image, text, link card, embed or attachment.",
+    ],
+  },
+  {
+    id: "photography",
+    name: "Photography Story",
+    summary: "A dark, cinematic photo grid. Images lead; text and links become breaks in the story.",
+    notes: [
+      "Image: placed in a 12-column masonry grid, sized by its proportions. A film-style caption shows the title, description and its number in the sequence.",
+      "Click any photo for a full-screen viewer with the same caption.",
+      "Text: a full-width narrative break between photos.",
+      "Link: a captioned card with the link title, description and address.",
+      "Media and attachments: shown inline in the grid.",
     ],
   },
 ];

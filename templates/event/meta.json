@@ -1,4 +1,4 @@
 {
   "name": "Event",
-  "description": "Conference-style event template with schedule, details, and registration links."
+  "description": "A dated agenda: each block is a row with its date, for schedules, programmes and event pages."
 }

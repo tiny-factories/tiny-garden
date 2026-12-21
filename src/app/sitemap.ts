@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { APP_URL } from "@/lib/seo";
-import { loadTemplatesFromDisk } from "@/lib/templates-manifest";
+import { loadPickableTemplates } from "@/lib/templates-manifest";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const pages: { path: string; priority: number; changeFrequency: "weekly" | "monthly" }[] = [
@@ -10,7 +10,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/about", priority: 0.5, changeFrequency: "monthly" },
     { path: "/cli", priority: 0.5, changeFrequency: "monthly" },
   ];
-  const templates = await loadTemplatesFromDisk();
+  const templates = await loadPickableTemplates();
   return [
     ...pages.map((p) => ({
       url: `${APP_URL}${p.path || "/"}`,

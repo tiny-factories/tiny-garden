@@ -21,7 +21,11 @@ export default async function TemplatesPage() {
         <div>
           <h1 className="text-lg font-medium text-neutral-950 dark:text-neutral-50">Templates</h1>
           <p className="text-xs text-neutral-400 mt-1 dark:text-neutral-500">
-            Preview each template with sample Are.na content. Click the preview or Open for full-screen.
+            Each preview is built from a real Are.na channel. Open one full-screen, or read{" "}
+            <Link href="/docs#templates" className="underline underline-offset-2 hover:text-neutral-600 dark:hover:text-neutral-300">
+              how each template lays out your blocks
+            </Link>
+            .
           </p>
         </div>
         <Link

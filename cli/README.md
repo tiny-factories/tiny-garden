@@ -115,7 +115,11 @@ Mirror HTML and assets:
 tg site backup my-subdomain --out ~/Sites/my-site --mode mirror
 ```
 
-## Release notes
+## Releases
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
+Publishing:
 
 - Package is configured for public publishing (`access: public`).
 - `prepublishOnly` compiles TypeScript before publish.

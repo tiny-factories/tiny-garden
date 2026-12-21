@@ -1,4 +1,4 @@
 {
   "name": "Directory",
-  "description": "List with sort, search, hover previews, and on-site pages per block (`block-{id}.html`)."
+  "description": "A searchable, sortable list. Hover a row to preview it; each block gets its own page."
 }

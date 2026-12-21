@@ -1,7 +1,7 @@
 import { APP_URL } from "@/lib/seo";
 import { FAQ, HOW_IT_WORKS, PRODUCT_SUMMARY } from "@/lib/product-facts";
 import { DOCS_BLOCK_TYPES, DOCS_TEMPLATES } from "@/lib/docs-content";
-import { loadTemplatesFromDisk } from "@/lib/templates-manifest";
+import { loadPickableTemplates } from "@/lib/templates-manifest";
 
 /** https://llmstxt.org — short product summary + links. */
 export function appLlmsTxt(): string {
@@ -28,7 +28,7 @@ ${HOW_IT_WORKS.map((s, i) => `${i + 1}. **${s.title}.** ${s.body}`).join("\n")}
 }
 
 export async function appLlmsFullTxt(): Promise<string> {
-  const templates = await loadTemplatesFromDisk();
+  const templates = await loadPickableTemplates();
   const notes = new Map(DOCS_TEMPLATES.map((t) => [t.id, t]));
   return `${appLlmsTxt()}
 ## Frequently asked questions
