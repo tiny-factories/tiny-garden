@@ -4,6 +4,11 @@ import { generateAiSiteTheme, parseAiThemeJson } from "@/lib/ai-site-theme";
 import { isKnownTemplateSlug } from "@/lib/templates-manifest";
 import { getRequestAuth } from "@/lib/request-auth";
 import { claimAiThemeRequest, getAiThemeUsage } from "@/lib/ai-theme-limits";
+import {
+  CHANNEL_SLUG_RE,
+  getOwnChannelPreview,
+  summarizeChannelForTheme,
+} from "@/lib/channel-preview";
 
 export const maxDuration = 120;
 
@@ -44,7 +49,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let body: { prompt?: unknown; template?: unknown; current?: unknown; history?: unknown };
+  let body: {
+    prompt?: unknown;
+    template?: unknown;
+    current?: unknown;
+    history?: unknown;
+    channelSlug?: unknown;
+  };
   try {
     body = await req.json();
   } catch {
@@ -97,12 +108,26 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Describe the owner's channel so the design suits the content. Optional: the theme still
+  // generates if Are.na is slow or the channel can't be read.
+  let channelSummary: string | null = null;
+  const channelSlug = typeof body.channelSlug === "string" ? body.channelSlug.trim() : "";
+  if (channelSlug && CHANNEL_SLUG_RE.test(channelSlug) && auth.arenaToken) {
+    try {
+      const data = await getOwnChannelPreview(auth.userId, auth.arenaToken, channelSlug);
+      channelSummary = summarizeChannelForTheme(data);
+    } catch (err) {
+      console.warn(`ai-site-theme: couldn't read channel "${channelSlug}":`, err);
+    }
+  }
+
   try {
     const result = await generateAiSiteTheme({
       userPrompt: prompt,
       templateSlug: template,
       current,
       history,
+      channelSummary,
     });
     return NextResponse.json({ ...result, usage: guard.usage });
   } catch (e) {

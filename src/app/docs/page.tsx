@@ -5,7 +5,7 @@ import { JsonLd } from "@/components/json-ld";
 import Link from "next/link";
 
 export const metadata = pageMetadata({
-  title: "Docs: how it works, FAQ and block reference",
+  title: "Docs: how tiny.garden works, FAQ and template reference",
   description:
     "How tiny.garden turns an Are.na channel into a website: the publishing flow, common questions, and how each block type renders in every template.",
   path: "/docs",
@@ -40,13 +40,33 @@ export default function DocsPage() {
         <p className="text-xs text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-3">
           Documentation
         </p>
-        <h1 className="text-2xl font-medium tracking-tight text-neutral-950 dark:text-neutral-50">Blocks and templates</h1>
+        <h1 className="text-2xl font-medium tracking-tight text-neutral-950 dark:text-neutral-50">How tiny.garden works</h1>
         <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-6 max-w-lg leading-relaxed">
           When you publish a site, tiny.garden pulls every block from your Are.na channel,
-          normalizes it into one of five types, and your chosen template decides how that
-          data is laid out on the page. Block order follows your channel on Are.na.
+          sorts it into one of five types, and your template decides how each one is laid
+          out. Blocks appear in the same order as your channel.
         </p>
-        <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-4 max-w-lg leading-relaxed">
+        <nav aria-label="On this page" className="mt-8 text-sm">
+          <p className="text-xs text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-2">On this page</p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1">
+            {[
+              ["#how-it-works", "How it works"],
+              ["#faq", "Questions"],
+              ["#blocks", "Block types"],
+              ["#templates", "Templates"],
+            ].map(([href, label]) => (
+              <li key={href}>
+                <a
+                  href={href}
+                  className="underline underline-offset-2 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 transition-colors"
+                >
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-8 max-w-lg leading-relaxed">
           Templates are{" "}
           <a
             href="https://github.com/tiny-factories/tiny-garden/tree/main/templates"
@@ -56,7 +76,7 @@ export default function DocsPage() {
           >
             Handlebars partials
           </a>
-          ; this page describes the behavior users see in the browser.
+          ; this page describes what visitors see in the browser.
         </p>
       </section>
 
@@ -88,7 +108,7 @@ export default function DocsPage() {
         </dl>
       </section>
 
-      <section className="max-w-3xl mx-auto px-4 py-12 border-t border-neutral-100 dark:border-neutral-800">
+      <section id="blocks" className="max-w-3xl mx-auto px-4 py-12 border-t border-neutral-100 dark:border-neutral-800">
         <h2 className="text-xs font-medium text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-6">
           From Are.na to block types
         </h2>
@@ -123,29 +143,27 @@ export default function DocsPage() {
           Timeline, or comment count on Feature Requests).
         </p>
         <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-3 leading-relaxed max-w-lg">
-          Attachment blocks also expose normalized display metadata so templates can show cleaner labels:
-          <span className="font-mono text-neutral-500 dark:text-neutral-400"> attachment.display_name</span> (title/description first, then file name) and
-          <span className="font-mono text-neutral-500 dark:text-neutral-400"> attachment.alt_text</span>.
-        </p>
-        <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-3 leading-relaxed max-w-lg">
-          Attachments now include file-type metadata for richer rendering:
-          <span className="font-mono text-neutral-500 dark:text-neutral-400"> attachment.kind</span>,
-          <span className="font-mono text-neutral-500 dark:text-neutral-400"> attachment.extension</span>,
-          <span className="font-mono text-neutral-500 dark:text-neutral-400"> attachment.preview_url</span>, and
-          <span className="font-mono text-neutral-500 dark:text-neutral-400"> attachment.has_visual_preview</span>.
-          This enables templates to render GIF/image, video, and PDF previews while falling back gracefully for model files
-          (such as STL/OBJ) and other non-previewable formats.
+          Attachments are labelled with the block&rsquo;s title or description first, then the file name
+          (<span className="font-mono text-neutral-500 dark:text-neutral-400">attachment.display_name</span>).
+          Images, GIFs, videos and PDFs get a preview; other files, such as 3D models (STL/OBJ) or archives,
+          show a label and a download link
+          (<span className="font-mono text-neutral-500 dark:text-neutral-400">attachment.kind</span>,{" "}
+          <span className="font-mono text-neutral-500 dark:text-neutral-400">attachment.has_visual_preview</span>).
         </p>
       </section>
 
-      <section className="max-w-3xl mx-auto px-4 py-12 border-t border-neutral-100 dark:border-neutral-800">
+      <section id="templates" className="max-w-3xl mx-auto px-4 py-12 border-t border-neutral-100 dark:border-neutral-800">
         <h2 className="text-xs font-medium text-neutral-400 dark:text-neutral-500 uppercase tracking-wider mb-6">
           By template
         </h2>
         <ul className="space-y-12">
-          {DOCS_TEMPLATES.map((t) => (
-            <li key={t.id}>
-              <h3 className="text-sm font-medium text-neutral-900 dark:text-neutral-100">{t.name}</h3>
+          {[...DOCS_TEMPLATES].sort((a, b) => a.name.localeCompare(b.name)).map((t) => (
+            <li key={t.id} id={`template-${t.id}`}>
+              <h3 className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+                <Link href={`/templates/${t.id}`} className="hover:underline underline-offset-2">
+                  {t.name}
+                </Link>
+              </h3>
               <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-2 leading-relaxed max-w-lg">
                 {t.summary}
               </p>

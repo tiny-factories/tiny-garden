@@ -1,4 +1,4 @@
 {
   "name": "Library",
-  "description": "Catalog-style index for document-heavy channels with sortable metadata cues."
+  "description": "A catalogue with thumbnails, types and dates. Open any row to read the full entry."
 }

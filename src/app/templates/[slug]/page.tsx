@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
 import type { Metadata } from "next";
-import { loadTemplatesFromDisk } from "@/lib/templates-manifest";
+import { loadPickableTemplates } from "@/lib/templates-manifest";
 import { USER_CONTENT_IFRAME_SANDBOX } from "@/lib/user-content-headers";
 import { APP_URL, pageMetadata } from "@/lib/seo";
 import { DOCS_TEMPLATES } from "@/lib/docs-content";
@@ -11,12 +11,12 @@ import { JsonLd } from "@/components/json-ld";
 export const dynamicParams = false;
 
 export async function generateStaticParams() {
-  const rows = await loadTemplatesFromDisk();
+  const rows = await loadPickableTemplates();
   return rows.map((t) => ({ slug: t.id }));
 }
 
 async function getTemplate(slug: string) {
-  const rows = await loadTemplatesFromDisk();
+  const rows = await loadPickableTemplates();
   const t = rows.find((r) => r.id === slug);
   if (!t) return null;
   return { ...t, docs: DOCS_TEMPLATES.find((d) => d.id === slug) ?? null };
@@ -24,7 +24,7 @@ async function getTemplate(slug: string) {
 
 function describe(t: { name: string; description: string }): string {
   const base = t.description.trim().replace(/\.?$/, ".");
-  return `${base} A free tiny.garden template that turns an Are.na channel into a ${t.name.toLowerCase()} website.`;
+  return `${base} A free tiny.garden template for turning an Are.na channel into a website.`;
 }
 
 export async function generateMetadata({
@@ -73,7 +73,7 @@ export default async function TemplatePage({ params }: { params: Promise<{ slug:
         </div>
         <div className="flex shrink-0 gap-2">
           <Link
-            href="/site/new"
+            href={`/site/new?template=${t.id}`}
             className="inline-flex items-center whitespace-nowrap text-sm px-3 py-1.5 bg-neutral-900 text-white rounded hover:bg-neutral-800 dark:bg-neutral-100 dark:text-neutral-950 dark:hover:bg-white transition-colors"
           >
             Use this template
@@ -119,6 +119,8 @@ export default async function TemplatePage({ params }: { params: Promise<{ slug:
         )}
         <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-6 leading-relaxed">
           You can switch templates at any time from your site settings without changing anything on Are.na.
+          For how each block type is read, see the{" "}
+          <Link href="/docs#blocks" className="underline underline-offset-2">block reference</Link>.
         </p>
       </section>
     </main>

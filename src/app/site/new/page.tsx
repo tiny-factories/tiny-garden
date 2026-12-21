@@ -109,11 +109,17 @@ export default function NewSitePage() {
     fetch("/api/templates")
       .then((r) => r.json())
       .then((data: TemplateMeta[]) => {
-        setTemplates(
-          (Array.isArray(data) ? data : []).filter(
-            (t) => !t.hidden && t.id !== CUSTOM_TEMPLATE_ID
-          )
+        const pickable = (Array.isArray(data) ? data : []).filter(
+          (t) => !t.hidden && t.id !== CUSTOM_TEMPLATE_ID
         );
+        setTemplates(pickable);
+        // "Use this template" on /templates/[slug] links here with ?template=<slug>.
+        const wanted = new URLSearchParams(window.location.search).get("template");
+        if (wanted && pickable.some((t) => t.id === wanted)) {
+          setTemplateId(wanted);
+          setStage("build");
+          track("new-site-template-picked", { template: wanted, from: "template-page" });
+        }
       });
   }, []);
 
@@ -140,8 +146,10 @@ export default function NewSitePage() {
       template: templateId,
       rev: String(previewRev),
     });
+    // Preview with the channel the site will be built from, not the example content.
+    if (selectedChannel) params.set("channel", selectedChannel.slug);
     return `/api/templates/preview?${params.toString()}`;
-  }, [stage, theme, templateId, previewRev]);
+  }, [stage, theme, templateId, previewRev, selectedChannel]);
 
   useEffect(() => {
     if (stage !== "build" || !theme) {
@@ -168,6 +176,7 @@ export default function NewSitePage() {
           headingFont: theme.fonts.heading,
           bodyFont: theme.fonts.body,
           ...(theme.customCss ? { customCss: theme.customCss } : {}),
+          ...(selectedChannel ? { channelSlug: selectedChannel.slug } : {}),
         }),
       });
       if (!res.ok || cancelled) return;
@@ -186,7 +195,7 @@ export default function NewSitePage() {
     return () => {
       cancelled = true;
     };
-  }, [stage, theme, templateId, previewRev]);
+  }, [stage, theme, templateId, previewRev, selectedChannel]);
 
   useEffect(() => {
     return () => {
@@ -337,6 +346,7 @@ export default function NewSitePage() {
           prompt: text,
           template,
           ...(theme ? { current: theme, history } : {}),
+          ...(selectedChannel ? { channelSlug: selectedChannel.slug } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -533,7 +543,12 @@ export default function NewSitePage() {
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {visibleTemplates.map((t) => (
-                <TemplateCard key={t.id} template={t} onSelect={pickTemplate} />
+                <TemplateCard
+                  key={t.id}
+                  template={t}
+                  channelSlug={selectedChannel.slug}
+                  onSelect={pickTemplate}
+                />
               ))}
             </div>
           </section>
@@ -763,9 +778,12 @@ function Composer({
 
 function TemplateCard({
   template,
+  channelSlug,
   onSelect,
 }: {
   template: TemplateMeta;
+  /** Render the thumbnail with this channel's blocks instead of the example content. */
+  channelSlug?: string;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -777,7 +795,9 @@ function TemplateCard({
       {/* Template rendered at desktop width (400%) and scaled to 25%. */}
       <div className="relative aspect-[16/10] overflow-hidden border-b border-neutral-100 bg-white dark:border-neutral-800">
         <iframe
-          src={`/api/templates/preview?template=${encodeURIComponent(template.id)}`}
+          src={`/api/templates/preview?template=${encodeURIComponent(template.id)}${
+            channelSlug ? `&channel=${encodeURIComponent(channelSlug)}` : ""
+          }`}
           title=""
           aria-hidden
           tabIndex={-1}

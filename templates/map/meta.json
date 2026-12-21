@@ -1,4 +1,4 @@
 {
   "name": "Map / Places",
-  "description": "Location-style list with map-like cards and coordinate metadata from block text."
+  "description": "A numbered list of places. Put coordinates (like 40.7, -74.0) in a block's title or description to pin it on the map."
 }

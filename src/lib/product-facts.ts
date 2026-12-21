@@ -24,8 +24,8 @@ export const HOW_IT_WORKS: { title: string; body: string }[] = [
     body: "Choose any channel. Its blocks (images, text, links, embeds and attachments) become the content of the site.",
   },
   {
-    title: "Choose a template",
-    body: "Pick a layout such as blog, gallery, portfolio, timeline or link-in-bio. You can switch templates later without losing anything.",
+    title: "Choose a look",
+    body: "Describe the site you want and tiny.garden generates a theme for it, or pick a template such as blog, gallery, portfolio, timeline or link-in-bio. You can switch later without losing anything.",
   },
   {
     title: "Publish",
@@ -33,7 +33,7 @@ export const HOW_IT_WORKS: { title: string; body: string }[] = [
   },
   {
     title: "Keep adding to Are.na",
-    body: "Rebuild from the dashboard at any time. On paid plans, sites rebuild automatically when the channel changes.",
+    body: "Rebuild from the dashboard at any time. On paid plans, tiny.garden checks your channel several times an hour and rebuilds the site when it changes.",
   },
 ];
 
@@ -48,7 +48,11 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "How does my site stay up to date with my channel?",
-    a: "Click Rebuild in the dashboard whenever you like. On paid plans, tiny.garden checks your channel regularly and rebuilds the site when it changes.",
+    a: "Click Rebuild in the dashboard whenever you like. On paid plans, tiny.garden checks your channel several times an hour and rebuilds the site when it changes.",
+  },
+  {
+    q: "What happens if my channel is deleted, renamed or made private?",
+    a: "Your site stays online as it was last built. The dashboard shows what went wrong, and Reconnect lets you pick the same channel again or a different one.",
   },
   {
     q: "Can I use my own domain?",
@@ -56,7 +60,15 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Can I change how my site looks?",
-    a: "Pick theme colours and fonts in the dashboard, write custom CSS, or add a Text block titled styles.css to your Are.na channel and tiny.garden will apply it.",
+    a: "Describe the look you want and tiny.garden generates a theme. You can also pick colours and fonts, write custom CSS, or add a Text block titled styles.css to your Are.na channel. Themes can be downloaded as a file, edited (by you or your own AI tools) and uploaded again.",
+  },
+  {
+    q: "Can I keep my site out of search engines or AI training?",
+    a: "Yes. Each site's settings let you hide it from search engines, opt out of AI training crawlers, and set the page language.",
+  },
+  {
+    q: "Does my site have an RSS feed?",
+    a: "Yes. Every site publishes /feed.xml, plus a sitemap.xml and an llms.txt that describes the site for AI tools.",
   },
   {
     q: "Which Are.na block types are supported?",

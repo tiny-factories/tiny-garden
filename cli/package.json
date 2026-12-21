@@ -24,7 +24,8 @@
     "dist",
     "templates",
     "tg.mjs",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "bin": {
     "tg": "./dist/index.js"
