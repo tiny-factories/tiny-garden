@@ -7,7 +7,6 @@ import { AdminHeader, AdminHeaderSkeleton } from "@/components/admin-header";
 import { BarChart, StatCard } from "@/components/admin-charts";
 import { SegmentedControl } from "@/components/toolbar";
 import { ADMIN_MAIN_CLASS } from "@/lib/admin-layout";
-import type { NeonUsage } from "@/lib/admin-usage";
 import type { UmamiOverview } from "@/lib/umami-stats";
 
 type Section<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -39,7 +38,19 @@ type Builds = {
   publishedSites: number;
 };
 
-type Database = { sizeBytes: number; tables: { name: string; bytes: number; rows: number | null }[] };
+type Database = {
+  sizeBytes: number;
+  tables: { name: string; bytes: number; rows: number | null }[];
+  connections: { total: number; active: number; max: number | null };
+  activity: {
+    cacheHitRate: number | null;
+    inserted: number;
+    updated: number;
+    deleted: number;
+    commits: number;
+    since: string | null;
+  } | null;
+};
 
 type UsageResponse = {
   days: number;
@@ -47,7 +58,6 @@ type UsageResponse = {
   ai: Section<AiUsage>;
   builds: Section<Builds>;
   database: Section<Database>;
-  neon: Section<NeonUsage>;
 };
 
 type Range = "7" | "30" | "90";
@@ -69,7 +79,6 @@ function bytes(n: number | null): string {
   }
   return `${v.toFixed(v < 10 && i > 0 ? 1 : 0)} ${units[i]}`;
 }
-const hrs = (n: number | null) => (n == null ? "—" : n < 10 ? n.toFixed(1) : Math.round(n).toString());
 const shortDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "?";
 
@@ -296,29 +305,25 @@ function AiSection({ ai, days }: { ai: AiUsage; days: number }) {
   );
 }
 
-function DatabaseSection({
-  database,
-  neon,
-}: {
-  database: Section<Database>;
-  neon: Section<NeonUsage>;
-}) {
-  const n = neon.ok ? neon.data : null;
-  const live = n && n.configured && !("error" in n) ? n : null;
+function DatabaseSection({ database }: { database: Section<Database> }) {
+  const d = database.ok ? database.data : null;
+  const act = d?.activity ?? null;
+  const written = act ? act.inserted + act.updated + act.deleted : null;
+  const pct = (r: number | null) => (r == null ? "—" : `${(r * 100).toFixed(1)}%`);
   return (
     <section className="mb-10">
       <SectionHeading
-        title="Database (Neon)"
+        title="Database"
         note={
           <>
-            {live ? `Billing period ${shortDate(live.periodStart)} – ${shortDate(live.periodEnd)}, approximate. ` : ""}
+            Postgres on Neon, billed through Vercel.{" "}
             <a
-              href="https://console.neon.tech/app/billing"
+              href="https://vercel.com/tiny-factories/~/usage"
               target="_blank"
               rel="noreferrer"
               className="underline underline-offset-2 hover:text-neutral-600 dark:hover:text-neutral-300"
             >
-              Neon billing
+              Vercel usage
             </a>
           </>
         }
@@ -326,27 +331,40 @@ function DatabaseSection({
       <div className="mb-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
         <StatCard
           label="Database size"
-          value={database.ok ? bytes(database.data.sizeBytes) : "—"}
-          sub={database.ok ? `${database.data.tables.length} tables` : undefined}
+          value={d ? bytes(d.sizeBytes) : "—"}
+          sub={d ? `${d.tables.length} tables` : undefined}
         />
-        <StatCard label="Compute hours" value={live ? hrs(live.computeHours) : "—"} sub={live?.activeHours != null ? `${hrs(live.activeHours)} active` : undefined} />
-        <StatCard label="Data transfer" value={live ? bytes(live.transferBytes) : "—"} />
-        <StatCard label="Data written" value={live ? bytes(live.writtenBytes) : "—"} sub={live?.storageBytes != null ? `${bytes(live.storageBytes)} stored` : undefined} />
+        <StatCard
+          label="Connections"
+          value={d ? count(d.connections.total) : "—"}
+          sub={
+            d
+              ? `${count(d.connections.active)} active${d.connections.max != null ? ` · max ${count(d.connections.max)}` : ""}`
+              : undefined
+          }
+        />
+        <StatCard
+          label="Cache hits"
+          value={pct(act?.cacheHitRate ?? null)}
+          sub={act ? "served from memory" : undefined}
+        />
+        <StatCard
+          label="Rows written"
+          value={written == null ? "—" : compact(written)}
+          sub={act?.since ? `since ${shortDate(act.since)}` : undefined}
+        />
       </div>
-      {n && !n.configured && (
+      {act && (
         <p className="mb-4 text-xs text-neutral-400 dark:text-neutral-500">
-          Compute and transfer need a Neon API key: add <code>NEON_API_KEY</code> (and{" "}
-          <code>NEON_PROJECT_ID</code>) to the Vercel environment.
+          {count(act.inserted)} inserted, {count(act.updated)} updated, {count(act.deleted)} deleted across{" "}
+          {count(act.commits)} transactions{act.since ? ` since ${shortDate(act.since)}` : ""}. Postgres resets
+          these counters when the database restarts, which Neon does after idling.
         </p>
       )}
-      {n && n.configured && "error" in n && (
-        <p className="mb-4 text-xs text-red-600 dark:text-red-400">Neon API: {n.error}</p>
-      )}
-      {!neon.ok && <p className="mb-4 text-xs text-red-600 dark:text-red-400">Neon API: {neon.error}</p>}
-      {database.ok ? (
+      {d ? (
         <Table
           head={["Largest tables", "Rows (est.)", "Size"]}
-          rows={database.data.tables.map((t) => [
+          rows={d.tables.map((t) => [
             <code key="t" className="text-xs">{t.name}</code>,
             t.rows == null ? "—" : count(t.rows),
             bytes(t.bytes),
@@ -354,7 +372,7 @@ function DatabaseSection({
           empty="No tables."
         />
       ) : (
-        <SectionError error={database.error} />
+        <SectionError error={database.ok ? "No data" : database.error} />
       )}
     </section>
   );
@@ -469,7 +487,7 @@ export default function AdminUsagePage() {
               <SectionError error={data.ai.error} />
             </section>
           )}
-          <DatabaseSection database={data.database} neon={data.neon} />
+          <DatabaseSection database={data.database} />
           {data.builds.ok ? (
             <BuildsSection builds={data.builds.data} days={data.days} />
           ) : (
