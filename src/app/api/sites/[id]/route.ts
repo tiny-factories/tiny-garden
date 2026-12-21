@@ -77,6 +77,7 @@ export async function PATCH(
 
   if (typeof body.noindex === "boolean") data.noindex = body.noindex;
   if (typeof body.allowAiTraining === "boolean") data.allowAiTraining = body.allowAiTraining;
+  if (typeof body.showOnExplore === "boolean") data.showOnExplore = body.showOnExplore;
   let langChanged = false;
   if (body.lang !== undefined) {
     const lang = normalizeLangTag(body.lang);
@@ -120,9 +121,16 @@ export async function PATCH(
     where: { id },
     data,
   });
+  // Explore (and the homepage's featured sites) list published, indexable, opted-in sites.
+  const listingChanged = (["published", "noindex", "showOnExplore"] as const).some(
+    (k) => typeof data[k] === "boolean" && data[k] !== site[k]
+  );
+  if (listingChanged) {
+    revalidatePath("/explore");
+    if (site.featured) revalidatePath("/");
+  }
   if (typeof data.published === "boolean" && data.published !== site.published) {
     await purgeSiteCache(site.subdomain, { hard: !data.published });
-    if (site.featured) revalidatePath("/");
   } else if (
     (typeof data.noindex === "boolean" && data.noindex !== site.noindex) ||
     (typeof data.allowAiTraining === "boolean" && data.allowAiTraining !== site.allowAiTraining)

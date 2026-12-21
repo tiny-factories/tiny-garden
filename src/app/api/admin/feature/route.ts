@@ -63,6 +63,7 @@ export async function POST(req: NextRequest) {
   });
   // Landing page is ISR — show the change now rather than after the revalidate window.
   revalidatePath("/");
+  revalidatePath("/explore");
 
   return NextResponse.json({
     id: site.id,

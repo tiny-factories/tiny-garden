@@ -3,12 +3,17 @@ import { prisma } from "@/lib/db";
 import { generateAiSiteTheme, parseAiThemeJson } from "@/lib/ai-site-theme";
 import { isKnownTemplateSlug } from "@/lib/templates-manifest";
 import { getRequestAuth } from "@/lib/request-auth";
-import { claimAiThemeRequest, getAiThemeUsage } from "@/lib/ai-theme-limits";
+import {
+  claimAiThemeRequest,
+  getAiThemeUsage,
+  recordAiThemeResult,
+} from "@/lib/ai-theme-limits";
 import {
   CHANNEL_SLUG_RE,
   getOwnChannelPreview,
   summarizeChannelForTheme,
 } from "@/lib/channel-preview";
+import type { TokenUsage } from "@/lib/ai-pricing";
 
 export const maxDuration = 120;
 
@@ -95,7 +100,7 @@ export async function POST(req: NextRequest) {
         .map((h) => h.trim().slice(0, 1000))
     : [];
 
-  const guard = await claimAiThemeRequest(limitInput);
+  const guard = await claimAiThemeRequest({ ...limitInput, template });
   if (!guard.allowed) {
     return NextResponse.json(
       { error: guard.message, code: guard.code, usage: guard.usage ?? null },
@@ -121,6 +126,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  const startedAt = Date.now();
+  // Filled in by onUsage once the model responds.
+  const served: { model?: string; usage?: TokenUsage } = {};
   try {
     const result = await generateAiSiteTheme({
       userPrompt: prompt,
@@ -128,10 +136,23 @@ export async function POST(req: NextRequest) {
       current,
       history,
       channelSummary,
+      onUsage: (info) => Object.assign(served, info),
+    });
+    await recordAiThemeResult(guard.requestId, {
+      status: "ok",
+      model: served.model,
+      usage: served.usage,
+      durationMs: Date.now() - startedAt,
     });
     return NextResponse.json({ ...result, usage: guard.usage });
   } catch (e) {
     console.error("ai-site-theme:", e);
+    await recordAiThemeResult(guard.requestId, {
+      status: "error",
+      model: served.model,
+      usage: served.usage,
+      durationMs: Date.now() - startedAt,
+    });
     const message = e instanceof Error ? e.message : "AI request failed";
     return NextResponse.json(
       { error: message, code: "ai_error" },

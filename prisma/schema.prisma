@@ -79,6 +79,7 @@ model Site {
   iconSeed           Int? // Seed for procedural plant icon
   noindex            Boolean   @default(false) // Hide from search engines (robots.txt + X-Robots-Tag)
   allowAiTraining    Boolean   @default(true) // false → robots.txt blocks AI training crawlers
+  showOnExplore      Boolean   @default(true) // false → not listed on /explore or the homepage's featured sites
   lang               String    @default("en") // <html lang> for generated pages
   lastBuiltAt        DateTime?
   lastBuildError     String? // Set when a build fails; cleared on success
@@ -153,13 +154,30 @@ model TemplateExampleChannel {
   updatedAt    DateTime @updatedAt
 }
 
-/// One row per AI theme generation request; used for per-user rate limits (src/lib/ai-theme-limits.ts).
+/// One row per AI theme generation request: per-user rate limits (src/lib/ai-theme-limits.ts)
+/// and, once the call finishes, token usage and estimated cost for Admin → Usage.
+/// Admin requests are recorded too (`exempt`), but don't count toward limits.
 model AiThemeRequest {
   id        String   @id @default(cuid())
   userId    String
   createdAt DateTime @default(now())
 
+  /// Admin bypass: recorded for spend, ignored by rate limits.
+  exempt           Boolean @default(false)
+  template         String?
+  model            String?
+  /// "ok" | "error"; null while the call is in flight (or if it never reported back).
+  status           String?
+  inputTokens      Int?
+  outputTokens     Int?
+  cacheReadTokens  Int?
+  cacheWriteTokens Int?
+  /// Estimated cost in millionths of a US dollar (see src/lib/ai-pricing.ts).
+  costMicros       Int?
+  durationMs       Int?
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+  @@index([createdAt])
 }

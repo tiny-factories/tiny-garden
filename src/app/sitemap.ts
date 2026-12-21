@@ -3,9 +3,10 @@ import { APP_URL } from "@/lib/seo";
 import { loadPickableTemplates } from "@/lib/templates-manifest";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const pages: { path: string; priority: number; changeFrequency: "weekly" | "monthly" }[] = [
+  const pages: { path: string; priority: number; changeFrequency: "daily" | "weekly" | "monthly" }[] = [
     { path: "", priority: 1, changeFrequency: "weekly" },
     { path: "/templates", priority: 0.8, changeFrequency: "weekly" },
+    { path: "/explore", priority: 0.7, changeFrequency: "daily" },
     { path: "/docs", priority: 0.6, changeFrequency: "monthly" },
     { path: "/about", priority: 0.5, changeFrequency: "monthly" },
     { path: "/cli", priority: 0.5, changeFrequency: "monthly" },

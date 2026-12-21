@@ -2,26 +2,37 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Prisma } from "@prisma/client";
 
 /** In-memory stand-in for the AiThemeRequest table. */
-const rows: { userId: string; createdAt: Date }[] = [];
+type Row = { id: string; userId: string; createdAt: Date; exempt: boolean; [k: string]: unknown };
+const rows: Row[] = [];
+type Where = { userId: string; exempt?: boolean; createdAt: { gte: Date } };
+const matches = (r: Row, where: Where) =>
+  r.userId === where.userId &&
+  r.createdAt >= where.createdAt.gte &&
+  (where.exempt === undefined || r.exempt === where.exempt);
 const db = {
   aiThemeRequest: {
-    count: vi.fn(async ({ where }: { where: { userId: string; createdAt: { gte: Date } } }) =>
-      rows.filter((r) => r.userId === where.userId && r.createdAt >= where.createdAt.gte).length
+    count: vi.fn(async ({ where }: { where: Where }) => rows.filter((r) => matches(r, where)).length),
+    findMany: vi.fn(async ({ where }: { where: Where }) =>
+      rows.filter((r) => matches(r, where)).sort((a, b) => +a.createdAt - +b.createdAt)
     ),
-    findMany: vi.fn(async ({ where }: { where: { userId: string; createdAt: { gte: Date } } }) =>
-      rows
-        .filter((r) => r.userId === where.userId && r.createdAt >= where.createdAt.gte)
-        .sort((a, b) => +a.createdAt - +b.createdAt)
-    ),
-    create: vi.fn(async ({ data }: { data: { userId: string } }) => {
-      rows.push({ userId: data.userId, createdAt: new Date() });
-      return {};
+    create: vi.fn(async ({ data }: { data: { userId: string; exempt?: boolean; template?: string } }) => {
+      const row = { id: `r${rows.length + 1}`, createdAt: new Date(), exempt: false, ...data };
+      rows.push(row);
+      return { id: row.id };
+    }),
+    update: vi.fn(async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+      const row = rows.find((r) => r.id === where.id);
+      if (!row) throw new Error("not found");
+      Object.assign(row, data);
+      return row;
     }),
   },
 };
 vi.mock("./db", () => ({ prisma: db }));
 
-const { claimAiThemeRequest, getAiThemeUsage, getDailyAiThemeLimit } = await import("./ai-theme-limits");
+const { claimAiThemeRequest, getAiThemeUsage, getDailyAiThemeLimit, recordAiThemeResult } = await import(
+  "./ai-theme-limits"
+);
 
 const free = { userId: "u1", plan: "free", isAdmin: false, isFriend: false };
 const NOON = new Date("2026-12-19T12:00:00.000Z");
@@ -54,15 +65,31 @@ describe("getDailyAiThemeLimit", () => {
 });
 
 describe("claimAiThemeRequest", () => {
-  it("lets admins through without touching the database", async () => {
-    const r = await claimAiThemeRequest({ ...free, isAdmin: true });
-    expect(r).toEqual({ allowed: true, usage: null });
-    expect(db.aiThemeRequest.create).not.toHaveBeenCalled();
+  it("lets admins through, recording the request as exempt", async () => {
+    const r = await claimAiThemeRequest({ ...free, isAdmin: true, template: "custom" });
+    expect(r).toEqual({ allowed: true, usage: null, requestId: "r1" });
+    expect(rows[0]).toMatchObject({ exempt: true, template: "custom" });
+  });
+
+  it("doesn't count admin requests toward limits", async () => {
+    for (let i = 0; i < 20; i++) await claimAiThemeRequest({ ...free, isAdmin: true });
+    expect(await claimAiThemeRequest(free)).toMatchObject({ allowed: true, usage: { used: 1 } });
+  });
+
+  it("still lets admins through if recording fails", async () => {
+    db.aiThemeRequest.create.mockRejectedValueOnce(new Error("db down"));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await claimAiThemeRequest({ ...free, isAdmin: true })).toEqual({
+      allowed: true,
+      usage: null,
+      requestId: null,
+    });
+    spy.mockRestore();
   });
 
   it("records each request and reports usage", async () => {
     const r = await claimAiThemeRequest(free);
-    expect(r).toEqual({ allowed: true, usage: { used: 1, limit: 10 } });
+    expect(r).toEqual({ allowed: true, usage: { used: 1, limit: 10 }, requestId: "r1" });
     expect(rows).toHaveLength(1);
   });
 
@@ -121,5 +148,38 @@ describe("getAiThemeUsage", () => {
     expect(await getAiThemeUsage({ ...free, isAdmin: true })).toBeNull();
     await claimSpaced(3);
     expect(await getAiThemeUsage(free)).toEqual({ used: 3, limit: 10 });
+  });
+});
+
+describe("recordAiThemeResult", () => {
+  it("stores tokens and the estimated cost on the claimed row", async () => {
+    const r = await claimAiThemeRequest(free);
+    if (!r.allowed) throw new Error("expected allowed");
+    await recordAiThemeResult(r.requestId, {
+      status: "ok",
+      model: "claude-sonnet-5-5",
+      usage: { inputTokens: 448, outputTokens: 1328, cacheReadTokens: 0, cacheWriteTokens: 7523 },
+      durationMs: 8663.4,
+    });
+    expect(rows[0]).toMatchObject({
+      status: "ok",
+      model: "claude-sonnet-5-5",
+      outputTokens: 1328,
+      costMicros: 32984,
+      durationMs: 8663,
+    });
+  });
+
+  it("records failures without usage, and never throws", async () => {
+    const r = await claimAiThemeRequest(free);
+    if (!r.allowed) throw new Error("expected allowed");
+    await recordAiThemeResult(r.requestId, { status: "error", durationMs: 50 });
+    expect(rows[0]).toMatchObject({ status: "error" });
+    expect(rows[0].costMicros).toBeUndefined();
+
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(recordAiThemeResult("missing", { status: "ok", durationMs: 1 })).resolves.toBeUndefined();
+    await expect(recordAiThemeResult(null, { status: "ok", durationMs: 1 })).resolves.toBeUndefined();
+    spy.mockRestore();
   });
 });

@@ -63,8 +63,8 @@ export const FAQ: { q: string; a: string }[] = [
     a: "Describe the look you want and tiny.garden generates a theme. You can also pick colours and fonts, write custom CSS, or add a Text block titled styles.css to your Are.na channel. Themes can be downloaded as a file, edited (by you or your own AI tools) and uploaded again.",
   },
   {
-    q: "Can I keep my site out of search engines or AI training?",
-    a: "Yes. Each site's settings let you hide it from search engines, opt out of AI training crawlers, and set the page language.",
+    q: "Can I keep my site out of search engines, AI training, or Explore?",
+    a: "Yes. Under Visibility in each site's settings you can hide it from Explore (the public list of tiny.garden sites), hide it from search engines, and opt out of AI training crawlers. Hiding from search engines also keeps it off Explore.",
   },
   {
     q: "Does my site have an RSS feed?",
