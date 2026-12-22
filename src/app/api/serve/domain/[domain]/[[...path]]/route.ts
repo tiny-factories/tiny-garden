@@ -8,7 +8,7 @@ export async function GET(
   { params }: { params: Promise<{ domain: string; path?: string[] }> }
 ) {
   const { domain, path: pathParts } = await params;
-  // Middleware forwards the visitor path; fall back to the catch-all segments.
+  // The proxy forwards the visitor path; fall back to the catch-all segments.
   const requestedName = filenameFromVisitorPath(
     req.headers.get("x-tiny-garden-site-path") ?? `/${(pathParts ?? []).join("/")}`
   );
