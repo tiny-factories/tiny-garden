@@ -48,4 +48,4 @@ jobs:
 
       # Prod dependencies only. Raise to `high` once Next 16 removes the bundled postcss advisory.
       - name: Audit
-        run: npm audit --omit=dev --audit-level=critical
+        run: npm audit --omit=dev --audit-level=high

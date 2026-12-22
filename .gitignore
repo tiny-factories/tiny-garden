@@ -50,3 +50,6 @@ next-env.d.ts
 /generated/
 
 certificatesyarn.lock
+
+# Prisma 7 client output (generated on install/build)
+/src/generated/

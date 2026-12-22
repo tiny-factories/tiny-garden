@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Prisma } from "@prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 
 /** In-memory stand-in for the AiThemeRequest table. */
 type Row = { id: string; userId: string; createdAt: Date; exempt: boolean; [k: string]: unknown };
